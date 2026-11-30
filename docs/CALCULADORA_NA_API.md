@@ -97,9 +97,33 @@ legal no escuro.
 
 ## Riscos
 
+### A carga no servidor, medida depois do incidente de 26/11
+
+O APRENDIZADOS §58 é de quatro dias antes desta decisão: o aviso do
+contracheque trouxe **2.397 pedidos do app em 10 minutos**, o Apache bateu no
+`MaxRequestWorkers` e o HTTPS ficou fora por 40 minutos. Como este plano move
+cálculo do aparelho para esse mesmo servidor, a carga foi medida antes de
+seguir.
+
+Aberturas da tela `rh.tempo_servico`, nos 14 dias até 30/11: **entre 1 e 16 por
+dia**, com 13 militares no dia mais movimentado. Em volume, a migração não
+chega perto do que derrubou o Apache.
+
+**Mas a tela é interativa**, e é aí que mora o risco: o militar mexe nos campos
+e o resultado se refaz. Se cada toque virar um pedido, 16 aberturas viram
+centenas de chamadas. Então a regra do desenho é:
+
+- **um pedido por cálculo pedido**, nunca por campo alterado;
+- o botão que dispara o cálculo fica desabilitado enquanto o anterior não
+  voltou, para o militar impaciente não enfileirar pedidos;
+- nada de recalcular ao digitar.
+
+## Riscos
+
 | Risco | Trava |
 |---|---|
 | O resultado mudar sem ninguém notar | fase 2, campo a campo, com matrícula real |
+| Recálculo a cada tecla virar enxurrada de pedidos (§58) | um pedido por cálculo; botão travado enquanto espera |
 | A API ficar fora e a tela não explicar | código de erro próprio, no padrão do §31 |
 | Aparecer uma quarta implementação | a fase 4 junta card e certidão na mesma fonte |
 | A planilha IPER/DIMIL mudar | os 42 casos citam as células; conferir ao atualizar |
