@@ -1,0 +1,105 @@
+# A calculadora de tempo de serviço vai para a API
+
+> **Decisão do usuário, 30/11/2026:** *"eu quero que nossa calculadora de tempo
+> de serviço, o app só exiba. Quem faz os cálculos todos é a API, porque agora
+> vamos corrigir muitas coisas e não posso ficar atualizando o app."*
+>
+> Plano de trabalho, não regra permanente. Quando a migração terminar, este
+> arquivo pode sair do CLAUDE.md.
+
+## Por que, com os números medidos em 30/11/2026
+
+Hoje o tempo de serviço é calculado em **três lugares, com regras diferentes**:
+
+| Onde | Quem calcula | Deduz LTIP / deserção / pena? |
+|---|---|---|
+| Card da Início | app — `hoje − incorporação` + dias do IPER | **não** |
+| Tela Tempo de serviço e inatividade | app — `lib/models/inatividade_model.dart` | **não** |
+| Certidão de Tempo de Serviço | API — `certidao_dados.php` | **sim** (situações 9, 22, 51) |
+
+Só a certidão segue a regra que o banco define — a mesma que o APRENDIZADOS
+§23 já corrigiu uma vez, quando o documento saía com três números diferentes.
+O defeito voltou, agora espalhado entre app e API.
+
+**O que isso custa hoje:**
+
+- **38 militares** têm período dedutível (33 LTIP, 1 deserção, 4 pena em regime
+  fechado). Para eles o card mostra **mais tempo** do que a certidão — e a
+  certidão é o documento que vale.
+- **511 militares femininas** em serviço ativo veem a barra do card contra
+  `metaDias = 10950`, 30 anos fixos no código. A regra delas é 25.
+- A tela de inatividade **pergunta o sexo** ao militar, com padrão masculino,
+  em vez de ler do cadastro — o SIGRH tem o campo.
+
+E o custo que motivou a decisão: corrigir qualquer uma dessas regras exige
+publicar versão nova nas duas lojas.
+
+## O que torna isto seguro: 42 casos que já existem
+
+`test/inatividade_model_test.dart` tem **42 casos passando**, incluindo
+conferências contra a planilha do IPER/DIMIL. Eles são a **especificação
+executável** das regras. Portar para PHP e fazer os mesmos 42 passarem é o que
+prova que nada mudou de resultado.
+
+**Regra legal que muda sozinha numa migração é o pior defeito possível aqui**
+— o militar decide quando pedir a reserva com base nesse número.
+
+## O contrato
+
+Entradas (as 10 de `EntradaInatividade`):
+
+| Campo | Observação |
+|---|---|
+| `dataIncorporacao` | obrigatória |
+| `sexo` | obrigatório — **passa a vir do SIGRH**, não do militar |
+| `dataNascimento` | |
+| `posto` | |
+| `diasServicoMilitarAnterior` | |
+| `diasAverbadosCivis` | |
+| `diasFuncaoCivil` | |
+| `diasAfastamentos` | |
+| `incapacidade` | 3 hipóteses |
+| `dataReferencia` | |
+
+Saída: o `ResultadoInatividade` de hoje — regime aplicável (direito adquirido,
+transição com pedágio, permanente), os `Requisito` e as datas.
+
+## Fases
+
+Cada uma termina com o sistema funcionando e é conferida antes da seguinte.
+
+| Fase | Entrega | Como se prova |
+|---|---|---|
+| **0** | As 929 linhas de regra portadas para PHP, com os 42 casos | os 42 passam em PHP |
+| **1** | `inatividade.php`: POST com as 10 entradas, devolve o resultado | resposta igual à do Dart para os 42 casos |
+| **2** | **A trava:** os dois lados rodados com os mesmos casos **e com matrículas reais**, campo a campo | nenhuma diferença; qualquer uma trava a fase |
+| **3** | O app chama e exibe; o cálculo local sai | a tela mostra o mesmo de antes, no simulador e em aparelho |
+| **4** | Card e certidão passam a beber da mesma fonte | os três números coincidem para os 38 com dedução |
+
+A fase 2 é a razão de o plano existir. Sem ela, isto é uma reescrita de regra
+legal no escuro.
+
+## Decisões já tomadas (30/11/2026)
+
+- **Uma versão do app ainda é necessária** — a que troca o cálculo local pela
+  chamada. É a última; depois dela, corrigir regra é só na API.
+- **Sem internet a calculadora não funciona.** Hoje ela calcula no aparelho.
+  Manter um cálculo local de reserva recriaria o problema de duas
+  implementações, que é o que esta migração existe para acabar. A tela passa a
+  dizer que precisa de conexão, com código de erro próprio.
+- **Sessão própria**, pela regra do CLAUDE.md.
+
+## O que NÃO entra
+
+- Mudar qualquer regra legal durante a migração. Primeiro move-se com o
+  resultado idêntico; corrigir vem depois, e aí já é só na API — que é o ponto.
+- A interface da tela (2.052 linhas, quase tudo desenho) fica como está.
+
+## Riscos
+
+| Risco | Trava |
+|---|---|
+| O resultado mudar sem ninguém notar | fase 2, campo a campo, com matrícula real |
+| A API ficar fora e a tela não explicar | código de erro próprio, no padrão do §31 |
+| Aparecer uma quarta implementação | a fase 4 junta card e certidão na mesma fonte |
+| A planilha IPER/DIMIL mudar | os 42 casos citam as células; conferir ao atualizar |

@@ -20,6 +20,7 @@ Documento novo? Acrescente na lista abaixo com `@`.
 | [DESIGN.md](DESIGN.md) | Qualquer tela nova: cores, tipografia, cartões |
 | [docs/SOUPM_2_2.md](docs/SOUPM_2_2.md) | Plano da versão 2.2 do app: navegação, Início, níveis, logs, versões por plataforma, fases |
 | [docs/PAINEL_ADMIN.md](docs/PAINEL_ADMIN.md) | Planejamento do painel web (funções, notificações, conteúdo, contrato `app_config`, fases) |
+| [docs/CALCULADORA_NA_API.md](docs/CALCULADORA_NA_API.md) | Plano de trabalho: levar o cálculo de tempo de serviço para a API (sai do CLAUDE.md quando terminar) |
 | [README.md](README.md) | Visão geral do app |
 
 @SETUP.md
@@ -27,6 +28,7 @@ Documento novo? Acrescente na lista abaixo com `@`.
 @DESIGN.md
 @docs/SOUPM_2_2.md
 @docs/PAINEL_ADMIN.md
+@docs/CALCULADORA_NA_API.md
 @README.md
 
 ## Máquina nova: o que instalar
