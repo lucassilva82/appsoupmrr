@@ -114,12 +114,14 @@ pedágios da transição. Publicado só na API (commits `b68cb6b` e seguinte do
 | | Antes | Agora |
 |---|---|---|
 | Data em que se mede o que faltava | a da simulação (o pedágio encolhia a cada dia) | **31/12/2021**, fixa |
-| Faltante dos 17% | contribuição de hoje | `10.950 (9.125 mulher) − (31/12/2021 − admissão) − averbações` — **descontam as averbações civil, militar e ficta** (IPER). O tempo ficto é campo novo (`dias_tempo_ficto`) e por ora só entra aqui |
+| Faltante dos 17% | contribuição de hoje | `10.950 (9.125 mulher) − (31/12/2021 − admissão) − averbações` — **descontam as averbações civil, militar e ficta** (IPER). O tempo ficto é campo novo (`dias_tempo_ficto`) |
 | Faltante do acréscimo de 4 meses | tempo de serviço militar de hoje | **só o efetivo serviço na PMRR/CBMRR** em 31/12/2021, sem averbação — "na lei anterior era tempo de efetivo serviço na PM e BM de Roraima" |
 | Afastamentos no tempo de 31/12/2021 | todos, até os de depois | **só os até 31/12/2021** (campo novo `dias_afastamentos_ate_2021`; sem ele vale o total) |
 
 Exemplo dele: admissão 02/01/2008, homem → faltante **5.837** dias e pedágio
-**992** (antes 4.033 e 685). **Em aberto:** afastamento que começou antes de
+**992** (antes 4.033 e 685). O tempo ficto (`dias_tempo_ficto`) soma também no **tempo de contribuição**,
+hoje e em 31/12/2021 (IPER, mesmo dia); não entra no tempo de serviço militar
+nem na atividade de natureza militar. **Em aberto:** afastamento que começou antes de
 31/12/2021 e terminou depois — a página hoje conta só os concluídos até lá.
 
 Daqui em diante, a comparação da fase 2 (`rodar.sh`) mostra diferença nos
