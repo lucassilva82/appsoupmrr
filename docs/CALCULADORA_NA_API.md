@@ -105,6 +105,26 @@ a regra é a mesma e de que a causa é o fuso. Ao trocar o cálculo local pela
 API (fase 3), essas datas mudam em 1 dia para esse grupo, e a mudança é a
 correção.
 
+## Primeira correção de regra pela API (09/12/2026)
+
+O responsável pelos cálculos do IPER conferiu a página e corrigiu os dois
+pedágios da transição. Publicado só na API (commit `b68cb6b` do
+`api-soupmrr`); **o app continua com a conta antiga até a fase 3**.
+
+| | Antes | Agora |
+|---|---|---|
+| Data em que se mede o que faltava | a da simulação (o pedágio encolhia a cada dia) | **31/12/2021**, fixa |
+| Base dos dois faltantes | contribuição (com averbação) e tempo de serviço militar | **só o efetivo serviço na PMRR/CBMRR** — "na lei anterior era tempo de efetivo serviço na PM e BM de Roraima" |
+| Afastamentos no tempo de 31/12/2021 | todos, até os de depois | **só os até 31/12/2021** (campo novo `dias_afastamentos_ate_2021`; sem ele vale o total) |
+
+Exemplo dele: admissão 02/01/2008, homem → faltante **5.837** dias e pedágio
+**992** (antes 4.033 e 685). **Em aberto:** afastamento que começou antes de
+31/12/2021 e terminou depois — a página hoje conta só os concluídos até lá.
+
+Daqui em diante, a comparação da fase 2 (`rodar.sh`) mostra diferença nos
+pedágios: é a correção, não defeito. O que ela ainda serve para provar é que
+**nenhum outro campo** mudou.
+
 ## Decisões já tomadas (30/11/2026)
 
 - **Uma versão do app ainda é necessária** — a que troca o cálculo local pela

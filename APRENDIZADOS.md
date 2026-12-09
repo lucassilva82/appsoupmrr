@@ -3081,3 +3081,38 @@ mude; o ajuste foi desfeito e as cópias de antes estão no servidor):
   a reconstrução do `httpd.conf` de manhã, sites novos de outra pessoa no
   mesmo servidor, a atualização do Imunify de madrugada e o banco (com 11
   processos, folgado).
+
+---
+
+## 59. A planilha era a referência; quem sabe a regra é outra pessoa (09/12/2026)
+
+**O que aconteceu.** A calculadora de inatividade (app desde setembro, API
+desde 03/12) media o faltante do pedágio de 17% **na data da simulação**. O
+comentário no código justificava com a planilha do IPER, célula E10 ("Data
+Base"). O responsável pelos cálculos do IPER abriu a página de conferência e
+corrigiu em três mensagens: o faltante é o de **31/12/2021**, fixo; conta só o
+efetivo serviço na PMRR/CBMRR; e só os afastamentos até essa data descontam.
+
+O sinal estava na própria conta: medido no dia da simulação, o pedágio
+**diminuía a cada dia que passava** — quem esperasse quase não pagaria. Uma
+regra legal cujo resultado depende de quando se olha deveria ter levantado a
+pergunta antes de qualquer conferência.
+
+**Por que demorou.** A planilha foi lida como regra, e ela é uma ferramenta:
+o campo "Data Base" aceita qualquer data, e o uso certo dele não estava
+escrito em lugar nenhum. É o §50 em outra camada — a planilha dizia o que ela
+calcula, não o que a lei manda.
+
+**O que funcionou, e é o motivo de a migração existir.** A correção foi feita,
+testada e publicada **no mesmo dia, só na API**, sem versão do app nas lojas.
+E a página de conferência, que mostra cada passo com o fundamento, foi o que
+permitiu ao especialista apontar o erro olhando um print.
+
+**Regras.**
+- Regra legal transcrita de uma planilha se confere com **quem aplica a
+  regra**, não só com a planilha. Planilha diz a conta; não diz qual data pôr.
+- Desconfiar de prazo legal que muda com a data da consulta. "Quanto faltava
+  em X" é um número fixo.
+- Toda conta de regra legal mostra o passo e o fundamento num lugar que o
+  especialista consiga ler sem abrir código.
+
