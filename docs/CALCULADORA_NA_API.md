@@ -114,7 +114,7 @@ pedágios da transição. Publicado só na API (commits `b68cb6b` e seguinte do
 | | Antes | Agora |
 |---|---|---|
 | Data em que se mede o que faltava | a da simulação (o pedágio encolhia a cada dia) | **31/12/2021**, fixa |
-| Faltante dos 17% | contribuição de hoje | `10.950 (9.125 mulher) − (31/12/2021 − admissão) − averbações` — **as averbações descontam** (IPER) |
+| Faltante dos 17% | contribuição de hoje | `10.950 (9.125 mulher) − (31/12/2021 − admissão) − averbações` — **descontam as averbações civil, militar e ficta** (IPER). O tempo ficto é campo novo (`dias_tempo_ficto`) e por ora só entra aqui |
 | Faltante do acréscimo de 4 meses | tempo de serviço militar de hoje | **só o efetivo serviço na PMRR/CBMRR** em 31/12/2021, sem averbação — "na lei anterior era tempo de efetivo serviço na PM e BM de Roraima" |
 | Afastamentos no tempo de 31/12/2021 | todos, até os de depois | **só os até 31/12/2021** (campo novo `dias_afastamentos_ate_2021`; sem ele vale o total) |
 
