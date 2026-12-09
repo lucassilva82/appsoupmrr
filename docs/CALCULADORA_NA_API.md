@@ -108,13 +108,14 @@ correção.
 ## Primeira correção de regra pela API (09/12/2026)
 
 O responsável pelos cálculos do IPER conferiu a página e corrigiu os dois
-pedágios da transição. Publicado só na API (commit `b68cb6b` do
+pedágios da transição. Publicado só na API (commits `b68cb6b` e seguinte do
 `api-soupmrr`); **o app continua com a conta antiga até a fase 3**.
 
 | | Antes | Agora |
 |---|---|---|
 | Data em que se mede o que faltava | a da simulação (o pedágio encolhia a cada dia) | **31/12/2021**, fixa |
-| Base dos dois faltantes | contribuição (com averbação) e tempo de serviço militar | **só o efetivo serviço na PMRR/CBMRR** — "na lei anterior era tempo de efetivo serviço na PM e BM de Roraima" |
+| Faltante dos 17% | contribuição de hoje | `10.950 (9.125 mulher) − (31/12/2021 − admissão) − averbações` — **as averbações descontam** (IPER) |
+| Faltante do acréscimo de 4 meses | tempo de serviço militar de hoje | **só o efetivo serviço na PMRR/CBMRR** em 31/12/2021, sem averbação — "na lei anterior era tempo de efetivo serviço na PM e BM de Roraima" |
 | Afastamentos no tempo de 31/12/2021 | todos, até os de depois | **só os até 31/12/2021** (campo novo `dias_afastamentos_ate_2021`; sem ele vale o total) |
 
 Exemplo dele: admissão 02/01/2008, homem → faltante **5.837** dias e pedágio
