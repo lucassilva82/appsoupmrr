@@ -12,6 +12,7 @@ import '../models/auth_model.dart';
 import '../utils/auth_exception.dart';
 import '../utils/app_theme.dart';
 import 'convite_biometria.dart';
+import '../core/log/registro_login.dart';
 import 'erro_login.dart';
 
 class AuthForm extends StatefulWidget {
@@ -138,6 +139,7 @@ class _AuthFormState extends State<AuthForm> with SingleTickerProviderStateMixin
 
       // Finaliza -> vai Home
       auth.finalizarLogin();
+      registrarEntrada(metodo: 'senha', tela: 'login');
     } on AuthException catch (error) {
       falha = error;
     } catch (error, stack) {
@@ -158,7 +160,10 @@ class _AuthFormState extends State<AuthForm> with SingleTickerProviderStateMixin
       }
     }
     // Falhou: o botão volta a abrir e o aparelho dá um toque mais forte.
-    if (falha != null) HapticFeedback.heavyImpact();
+    if (falha != null) {
+      HapticFeedback.heavyImpact();
+      registrarEntrada(metodo: 'senha', tela: 'login', falha: falha);
+    }
 
     if (falha != null && mounted) await _mostrarFalha(falha);
   }

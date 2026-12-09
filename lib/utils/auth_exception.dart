@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/erros/falha_app.dart';
+
 /// O que o botão principal do cartão de erro faz.
 enum AcaoErroLogin { tentarDeNovo, recuperarSenha, primeiroAcesso, fechar }
 
@@ -234,6 +236,36 @@ class AuthException implements Exception {
   AcaoErroLogin get acao => _causa.acao;
   IconData get icone => _causa.icone;
   GravidadeErroLogin get gravidade => _causa.gravidade;
+
+  /// A mesma falha no formato do log (`soupm_erro`). Até 09/12/2026 a tela
+  /// de login só fazia debugPrint, e nenhum LG- de senha chegava ao banco.
+  FalhaApp paraFalha() => FalhaApp(
+        codigo: codigo,
+        origem: switch (key) {
+          'SEM_INTERNET' => OrigemFalha.rede,
+          'SERVIDOR_INACESSIVEL' ||
+          'SERVIDOR_LENTO' ||
+          'ERRO_SERVIDOR' ||
+          'RESPOSTA_INVALIDA' =>
+            OrigemFalha.servidor,
+          'CONEXAO_SEGURA' => OrigemFalha.aparelho,
+          'SENHA_INVALIDA' ||
+          'MATRICULA_NAO_ENCONTRADA' ||
+          'MUITAS_TENTATIVAS' ||
+          'CONTA_INATIVA' ||
+          'DADOS_INVALIDOS' =>
+            OrigemFalha.conta,
+          'SQL' => OrigemFalha.dado,
+          _ => OrigemFalha.app,
+        },
+        titulo: titulo,
+        texto: explicacao,
+        // Só o erro técnico e a mensagem do servidor: a senha nunca está aqui.
+        detalhe: [detalhe, mensagemServidor]
+            .whereType<String>()
+            .where((t) => t.isNotEmpty)
+            .join(' · '),
+      );
 
   /// Texto corrido, para quem só precisa de uma string (log, telas antigas).
   @override

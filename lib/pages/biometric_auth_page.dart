@@ -171,6 +171,8 @@ class _BiometricAuthPageState extends State<BiometricAuthPage> with TickerProvid
       // O rosto confere, mas o servidor recusou ou não respondeu: o mesmo
       // cartão de erro do login, com o código LG-.
       registrar('sessao.biometria', resultado: 'falhou', codigo: e.codigo);
+      // O erro também, não só o evento: um LG-FUNC pela biometria sumia.
+      registrarErro(e.paraFalha(), tela: 'login.biometria');
       if (mounted) await mostrarErroLogin(context, e);
     } catch (e) {
       final f = FalhaApp(

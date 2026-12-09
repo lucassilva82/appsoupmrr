@@ -2938,6 +2938,18 @@ de "acho que corrigi".
 
 ---
 
+**O avesso, um mês depois (09/12/2026): a tela mais usada não registrava.**
+Um militar sem lotação ativa no SIGRH via `LG-FUNC` ao entrar, e o
+`soupm_erro` não tinha uma linha de `LG-FUNC` na história. A tela de login com
+senha mostrava o cartão de erro e só fazia `debugPrint`; nenhum código LG- de
+senha jamais chegou ao banco, e o evento `sessao.entrar` do catálogo nunca foi
+enviado. A biometria registrava (303 `LG-BIO-*`), e foi o contraste entre as
+duas que mostrou o buraco. **Regra:** "zero erros" de uma tela que tem cartão
+de erro é suspeita, não boa notícia — conferir que o código chega ao banco
+provocando o erro uma vez, antes de confiar na contagem.
+
+---
+
 ## 57. O prazo não era nosso, e por isso ninguém olhou (18/11/2026)
 
 **O que aconteceu.** O usuário pediu para incluir uma matrícula na lista que
