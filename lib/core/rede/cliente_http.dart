@@ -1,0 +1,134 @@
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Um cliente HTTP só para o app inteiro (docs/CARGA_DO_APP.md, item 2.1).
+//
+// O problema que isto resolve, medido em 16/12/2026 no log de acesso do
+// servidor (só o user-agent do app, `Dart/3.13`, de 1 a 16 de dezembro):
+// 133.586 pedidos para 5.944 aberturas, ou seja **22,5 pedidos por abertura**.
+// Cada um deles abria a própria conexão, por dois motivos:
+//
+//  - 18 lugares criavam o próprio `ApiClient()`, e cada `ApiClient` criava o
+//    próprio `http.Client()` — logo o próprio pool de conexões;
+//  - 43 chamadas soltas usam as funções de topo do pacote (`http.get`,
+//    `http.post`), e o `_withClient` do pacote cria um cliente por chamada e
+//    o **fecha** no fim: uma conexão TCP+TLS por pedido, sem reuso nenhum.
+//
+// Isso é o que o APRENDIZADOS §59 mediu do outro lado: conexão aberta ocupa
+// um dos 150 atendimentos do Apache, e o que derruba o servidor não é volume,
+// é conexão demais presa.
+//
+// A correção não reescreve as 43 chamadas: o `main` passa a rodar o app
+// dentro de `http.runWithClient`, e aí **todo** `http.Client()` do app — o do
+// `ApiClient` e o que o `http.get` cria por baixo — vem desta fábrica e
+// aponta para o mesmo `HttpClient`, que reusa a conexão.
+//
+// Por que um embrulho em vez de devolver o cliente direto: o `_withClient` do
+// pacote chama `close()` ao terminar o pedido. Devolvendo a instância
+// compartilhada, o primeiro `http.get` fecharia o cliente de todo mundo, e o
+// pedido seguinte morreria com "Client is already closed". O
+// [_ClienteDaZona] delega o `send` e ignora o `close`: só
+// [ClienteHttpApp.fechar] encerra de verdade, e isso só os testes usam.
+//
+// Os números do servidor que mandam na configuração abaixo, medidos no
+// httpd.conf em 16/12/2026: `KeepAliveTimeout 5`, `MaxKeepAliveRequests 100`,
+// `Timeout 300`, `MaxRequestWorkers 150`, sem `mod_reqtimeout`.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// O `http.Client` compartilhado do app.
+///
+/// Nada aqui guarda sessão nem credencial: é só a camada de conexão. Quem
+/// monta o pedido continua sendo o `ApiClient`.
+class ClienteHttpApp {
+  ClienteHttpApp._();
+
+  static HttpClient? _io;
+  static http.Client? _real;
+
+  /// Quantas conexões ao mesmo tempo com o mesmo servidor.
+  ///
+  /// Sem limite (o padrão do `dart:io`), a rajada da abertura abre uma
+  /// conexão por pedido. Com 6, os 22 pedidos de uma abertura cabem em até 6
+  /// conexões, e cada uma aguenta 100 pedidos (`MaxKeepAliveRequests`), então
+  /// nenhum pedido fica esperando conexão por muito tempo.
+  static const conexoesPorHostPadrao = 6;
+
+  /// Quanto tempo a conexão ociosa fica guardada para o próximo pedido.
+  ///
+  /// Tem de ser **menor que o `KeepAliveTimeout` do servidor** (5 s, medido):
+  /// guardar por mais tempo que isso é guardar uma conexão que o outro lado
+  /// já fechou, e o pedido seguinte falha ou gasta um ida e volta para
+  /// descobrir. O padrão do `dart:io` é 15 s, três vezes o do servidor.
+  static const ociosoPadrao = Duration(seconds: 4);
+
+  /// Prazo só para abrir a conexão (o prazo da resposta é do `ApiClient`).
+  static const conexaoPadrao = Duration(seconds: 10);
+
+  /// A fábrica que vai para o `http.runWithClient`: devolve um embrulho novo
+  /// (barato) a cada `http.Client()`, todos apontando para o mesmo pool.
+  static http.Client novo() => _ClienteDaZona(_garantir());
+
+  static http.Client _garantir() {
+    final pronto = _real;
+    if (pronto != null) return pronto;
+    final io = HttpClient()
+      ..maxConnectionsPerHost = conexoesPorHostPadrao
+      ..idleTimeout = ociosoPadrao
+      ..connectionTimeout = conexaoPadrao;
+    _io = io;
+    return _real = IOClient(io);
+  }
+
+  /// Ajusta o pool com o que o painel mandar (`rede.conexoes`,
+  /// `rede.ocioso_s`), sem versão nova do app. Valor fora da faixa é
+  /// ignorado: configuração errada no painel não pode travar o app.
+  static void ajustar({int? conexoesPorHost, Duration? ocioso}) {
+    _garantir();
+    final io = _io;
+    if (io == null) return;
+    if (conexoesPorHost != null &&
+        conexoesPorHost >= 2 &&
+        conexoesPorHost <= 16) {
+      io.maxConnectionsPerHost = conexoesPorHost;
+    }
+    if (ocioso != null &&
+        ocioso >= const Duration(seconds: 1) &&
+        ocioso <= const Duration(seconds: 60)) {
+      io.idleTimeout = ocioso;
+    }
+  }
+
+  /// Quantas conexões o pool permite agora (para teste e para o log).
+  static int? get conexoesPorHost => _io?.maxConnectionsPerHost;
+  static Duration? get ocioso => _io?.idleTimeout;
+
+  /// Fecha de verdade. Só os testes chamam: em produção o cliente vive
+  /// enquanto o app viver.
+  static void fechar() {
+    _real?.close();
+    _real = null;
+    _io = null;
+  }
+}
+
+/// Embrulho que delega tudo ao cliente compartilhado e **ignora o `close`**.
+///
+/// É o que permite que as chamadas de topo do pacote (`http.get`, que fecha o
+/// cliente que criou) convivam com um pool compartilhado.
+class _ClienteDaZona extends http.BaseClient {
+  _ClienteDaZona(this._dono);
+
+  final http.Client _dono;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest pedido) =>
+      _dono.send(pedido);
+
+  @override
+  void close() {
+    // De propósito: quem fecha é o ClienteHttpApp.
+  }
+}
