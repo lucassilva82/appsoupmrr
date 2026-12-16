@@ -3081,3 +3081,102 @@ mude; o ajuste foi desfeito e as cópias de antes estão no servidor):
   a reconstrução do `httpd.conf` de manhã, sites novos de outra pessoa no
   mesmo servidor, a atualização do Imunify de madrugada e o banco (com 11
   processos, folgado).
+
+---
+
+## 59. Medi o limite com precisão; o gargalo não era o limite (16/12/2026)
+
+**O que eu ia fazer.** Quinze dias depois do §58, o usuário perguntou o que
+tinha acontecido. Medi: o Apache continuava com `MaxRequestWorkers 150`,
+`Timeout 300` e sem `mod_reqtimeout`, e o aviso de dezembro sairia em uns
+dez dias (27/10 às 13h, 26/11 às 13h30 — o cron confere a cada 15 min e
+dispara no instante em que a folha carrega). Escrevi a mensagem para o
+responsável pelo servidor pedindo os três ajustes, com o limite em primeiro
+plano, e dimensionei o número novo com cuidado: 3,6 GB de memória, ~20 MB
+por processo do Apache, PHP em LSAPI com processos de ~29 MB — logo, 300.
+
+Tudo isso estava certo. A conclusão não.
+
+**A medição que derrubou o pedido.**
+
+| | Requisições por minuto |
+|---|---|
+| Pico de um dia comum (09/12, 21h08) | **617** |
+| No dia da queda (26/11, 2.397 em 10 min) | **~240** |
+
+O servidor aguenta 617 por minuto sem reclamar e caiu com **menos da
+metade**. O limite nunca foi o gargalo, e subi-lo para 300 não teria
+evitado nada. Eu ia pedir a coisa errada — com números corretos ao redor,
+que é o que torna um pedido desses convincente.
+
+**O que era.** Workers presos em `R` (lendo o pedido), com a coluna
+"Pedido" **vazia**: conexões aceitas que nunca enviaram nada. Medido com o
+servidor parado (load 0,3): **15 de 150**, SS médio 188 s, maior 337 s.
+Metade era varredura de fora (uma faixa dos EUA que fez **4 pedidos em 16
+dias** e segurava 7 workers); a outra metade, operadoras brasileiras com
+tráfego real — militar cujo celular perde o sinal no meio, some sem avisar,
+e o Apache segura o worker até o `Timeout`. Nenhum dos dois se conserta no
+app. Com um worker que gira rápido, 617/min passa com folga; com worker
+parado 5 minutos, nenhum número de workers salva.
+
+**A regra.** Antes de pedir mais capacidade, medir se a capacidade é o que
+falta. A pergunta não é "quantos cabem?", é "por que os que cabem não
+giram?". E dimensionar bem o número errado não o torna certo: a precisão do
+cálculo ao redor é justamente o que faz ninguém questionar a conclusão.
+
+### O que é nosso, e que eu só medi porque fui procurar o defeito no app
+
+```
+170.028 requisições ÷ 5.894 aberturas = 28,8 requisições por abertura
+```
+
+Vinte e nove chamadas cada vez que um militar abre o SouPM. O maior
+consumidor é o nosso próprio log: **40.102 chamadas para entregar 25.812
+registros** — menos de um registro por chamada. A configuração manda juntar
+até 50 e enviar a cada 30 s, mas numa sessão de três minutos o relógio
+dispara seis vezes e encontra um evento de cada vez. Uma conexão HTTPS
+inteira para entregar um evento, 24% de todo o tráfego do app.
+
+E a configuração **existe no painel** (`soupm_config.log`: `lote`,
+`intervalo_s`, `ativo`) e **o app não lê nenhum dos três**. Inclusive o
+`ativo`: desligar o log pelo painel não desligaria nada. É a regra do
+CLAUDE.md ("nada de configuração fixa no app") quebrada num lugar onde
+ninguém olhou, e o custo é que ajustar o log exige versão nova.
+
+### O zero falso, de novo, em outra tabela
+
+Para decidir se dava para trocar o push por tópico (que alcança todos) por
+envio por token (que permite lote), perguntei quantos ainda estão na 2.1.x.
+`soupm_dispositivo` respondeu: **nenhum** — 2.297 na 2.3.0 e 51 na 2.2.0.
+
+É o zero falso do `SOUPM_2_2 §13` com outra roupa: a tabela é preenchida
+pelo **registro do aparelho**, que só a 2.2 em diante faz. Quem está em
+versão antiga não se registra, então "zero" ali mede o instrumento.
+
+A fonte certa é a loja. Medido no Play Console: de 1.235 aparelhos ativos,
+1.164 na 2.3.0 (94%), 8 em 2.1.x e ~59 em 1.0.x/2.0.x. E a pergunta que
+fechou foi outra: **esses 67 conseguem entrar?** Em dezembro o log de
+acesso registrou **4.395** logins pelo `login.php` e **0** pelo
+`loginrh.php`, que é o único caminho das versões antigas. Eles têm o app
+instalado, batem na tela de atualização obrigatória e param ali.
+
+**A lição de método:** quando um número vem de uma tabela que o próprio
+sistema preenche, a primeira pergunta é *quem escreve aqui, e desde
+quando*. E "não aparece" vira "não existe" com uma facilidade que já custou
+caro três vezes neste arquivo (§27, §37, §50).
+
+### Dois testes que não testaram nada, no mesmo deploy
+
+- **`php arquivo.php` deu 404 e eu quase li como sucesso.** O `php` no PATH
+  do cPanel é o **CGI**, e o cron tem uma guarda `PHP_SAPI !== 'cli'`. O
+  teste rodou o caminho de recusa, não o código. O certo é usar o mesmo
+  binário do crontab (`/usr/local/bin/php`, esse sim CLI).
+- **"Nenhum erro novo no log" não provava nada**, porque o log do cron só
+  ganha linha quando há envio: silêncio significava igualmente "rodou e não
+  tinha trabalho" e "não rodou". É o batimento do §54 outra vez. A prova
+  foi criar um envio para uma matrícula **inexistente**: o cron o processou,
+  registrou "1 sem aparelho" e nenhum push saiu — execução provada sem
+  incomodar ninguém.
+
+**Regra que fecha as duas:** teste que não pode falhar não é teste. Antes de
+aceitar um verde, perguntar o que ele teria feito se estivesse vermelho.
