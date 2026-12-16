@@ -16,7 +16,8 @@ void main() {
   late List<List<Map<String, Object?>>> enviados;
   var falharEnvio = false;
 
-  RegistroLog novo({int limite = 500, int lote = 50}) => RegistroLog(
+  RegistroLog novo({int limite = 500, int lote = 50, ConfigLog? config}) =>
+      RegistroLog(
         armazem: armazem,
         enviar: (itens) async {
           if (falharEnvio) {
@@ -30,7 +31,7 @@ void main() {
         },
         matricula: () => '1234567',
         limite: limite,
-        lote: lote,
+        config: config ?? ConfigLog(lote: lote),
       );
 
   setUp(() {
@@ -42,10 +43,12 @@ void main() {
   test('evento entra na fila com o nome, a chave, o resultado e quem fez',
       () async {
     final log = novo();
-    await log.evento('tela.abrir', chave: 'rh.contracheques');
+    // `funcao.tocar`, e não `tela.abrir`: este último passou a ser só passo
+    // em 16/12/2026 (docs/CARGA_DO_APP.md 2.3).
+    await log.evento('funcao.tocar', chave: 'rh.contracheques');
     final item = armazem.fila.single;
     expect(item['tipo'], 'evento');
-    expect(item['evento'], 'tela.abrir');
+    expect(item['evento'], 'funcao.tocar');
     expect(item['chave'], 'rh.contracheques');
     expect(item['resultado'], 'ok');
     expect(item['matricula'], '1234567');
@@ -125,5 +128,106 @@ void main() {
     expect((passos.first as Map)['chave'], 'rh.n6');
     expect((passos.last as Map)['chave'], 'rh.n25');
     expect((passos.last as Map).containsKey('dados'), isFalse);
+  });
+  // ── docs/CARGA_DO_APP.md 2.3 e 2.4 ───────────────────────────────────────
+
+  test('tela.abrir e o popup do comunicado só viram passo, nunca linha',
+      () async {
+    final log = novo();
+    await log.evento('tela.abrir', chave: 'rh.contracheques');
+    await log.evento('comunicado.popup_fechar', dados: {'id': 7});
+    await log.evento('funcao.tocar', chave: 'rh.contracheques');
+    expect(armazem.fila.map((e) => e['evento']), ['funcao.tocar'],
+        reason: 'eram 19,1% e 1,0% dos registros, e o painel já conta a '
+            'escolha do militar pelo funcao.tocar');
+    expect(log.passos.length, 3, reason: 'nos passos do erro continuam');
+  });
+
+  test('o Face ID que funcionou não vira linha; a falha e o cancelamento, sim',
+      () async {
+    final log = novo();
+    await log.evento('sessao.biometria', dados: {'metodo': 'face_id'});
+    expect(armazem.fila, isEmpty, reason: 'eram 18,5% dos registros');
+
+    await log.evento('sessao.biometria',
+        resultado: 'falhou', codigo: 'LG-BIO-X-PLATFORMEXCEPTION');
+    await log.evento('sessao.biometria', resultado: 'cancelado');
+    expect(armazem.fila.length, 2);
+    expect(armazem.fila.first['codigo'], 'LG-BIO-X-PLATFORMEXCEPTION');
+  });
+
+  test('desligado no painel, nem evento nem erro são gravados', () async {
+    final log = novo(config: const ConfigLog(ativo: false));
+    await log.evento('funcao.tocar', chave: 'rh.certidoes');
+    await log.erro(FalhaApp.lento('CC'));
+    expect(armazem.fila, isEmpty);
+    expect(log.passos.length, 1, reason: 'a tela de erro ainda mostra o caminho');
+  });
+
+  test('enviar(minimo:) não abre pedido para entregar um registro só',
+      () async {
+    final log = novo();
+    await log.evento('app.abrir');
+    await log.enviar(minimo: 2);
+    expect(enviados, isEmpty);
+    expect(armazem.fila.length, 1, reason: 'fica para o relógio ou o fundo');
+
+    await log.evento('funcao.tocar', chave: 'rh.ferias');
+    await log.enviar(minimo: 2);
+    expect(enviados.single.length, 2);
+  });
+
+  test('o painel manda lote, intervalo, liga/desliga e as duas listas', () {
+    final c = ConfigLog.deJson({
+      'ativo': false,
+      'lote': 120,
+      'intervalo_s': 600,
+      'so_passos': ['x.y'],
+      'so_se_falhar': ['a.b', 'c.d'],
+    });
+    expect(c.ativo, isFalse);
+    expect(c.lote, 120);
+    expect(c.intervalo, const Duration(seconds: 600));
+    expect(c.soPassos, {'x.y'});
+    expect(c.soSeFalhar, {'a.b', 'c.d'});
+  });
+
+  test('configuração ausente ou fora da faixa cai no padrão do app', () {
+    for (final j in <Object?>[
+      null,
+      'nao é mapa',
+      {'lote': 0, 'intervalo_s': 1},
+      {'lote': 9999, 'intervalo_s': 99999},
+      {'so_passos': <Object?>[], 'so_se_falhar': <Object?>[]},
+    ]) {
+      final c = ConfigLog.deJson(j);
+      expect(c.ativo, isTrue);
+      expect(c.lote, 50);
+      expect(c.intervalo, const Duration(seconds: 180),
+          reason: 'o padrão do app é 180 s desde 16/12/2026 (era 30)');
+      expect(c.soPassos, RegistroLog.soPassosPadrao);
+      expect(c.soSeFalhar, RegistroLog.soSeFalharPadrao);
+    }
+  });
+
+  test('o que está em produção hoje é lido sem susto', () {
+    // soupm_config.log, lido do banco em 16/12/2026.
+    final c = ConfigLog.deJson({'lote': 50, 'ativo': true, 'intervalo_s': 30});
+    expect(c.ativo, isTrue);
+    expect(c.lote, 50);
+    expect(c.intervalo, const Duration(seconds: 30),
+        reason: 'o painel manda, mesmo quando o valor dele é o antigo');
+  });
+
+  test('aplicar troca a configuração em uso', () async {
+    final log = novo();
+    await log.evento('tela.abrir', chave: 'x');
+    expect(armazem.fila, isEmpty);
+
+    log.aplicar(const ConfigLog(soPassos: {}, soSeFalhar: {}));
+    await log.evento('tela.abrir', chave: 'x');
+    await log.evento('sessao.biometria');
+    expect(armazem.fila.length, 2,
+        reason: 'o painel pode voltar atrás sem versão nova do app');
   });
 }

@@ -94,6 +94,7 @@ import 'core/log/iniciar_log.dart';
 import 'core/config/app_config.dart';
 import 'core/rede/api_client.dart';
 import 'core/rede/cliente_http.dart';
+import 'core/rede/espalhar.dart';
 import 'core/sessao/sessao.dart';
 import 'package:projetonovo/data/store.dart'; // Certifique-se de que Store está acessível
 
@@ -708,9 +709,33 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       print('[DEBUG] Data: ${message.data}');
       print('[DEBUG] Notification: ${message.notification?.toMap()}');
 
+      // Push silencioso de configuração (§4.6): o painel publicou algo;
+      // relê o app_config sem mostrar nada.
+      //
+      // Com espera sorteada (docs/CARGA_DO_APP.md 2.2): este push vai para
+      // todos de uma vez, e sem ela todo aparelho aberto na PMRR releria o
+      // app_config no mesmo segundo. Ninguém está esperando esta leitura —
+      // ela não tem tela — então atrasá-la não custa nada ao militar.
+      if (message.data['tipo'] == 'config') {
+        await esperarEspalhado();
+        if (mounted) {
+          final auth = Provider.of<Auth>(context, listen: false);
+          await carregarAppConfig(api: ApiClient(), matricula: auth.matricula, senha: auth.password);
+        }
+        return;
+      }
       // Apenas garante que o provider esteja conectado ao stream. O banner em
       // foreground é exibido pelo callback do stream do Firestore, evitando
       // banners duplicados no device.
+      //
+      // Este NÃO é espalhado, e o motivo foi medido: com a fonte de avisos em
+      // `firestore`, que é a de produção hoje, o stream já está ligado desde
+      // o construtor do provider e esta chamada volta sem tocar na rede —
+      // espalhá-la não compraria nada. Quando a fonte virar `api` ela passa a
+      // ser uma busca no servidor, mas aí ela alimenta o banner que o militar
+      // vê com o app aberto (no iOS o banner do sistema não aparece em
+      // primeiro plano), e atrasar o que ele está olhando é o oposto do que
+      // esta mudança quer. Fica para decidir junto com o corte da fonte.
       if (mounted) {
         try {
           await Provider.of<NotificationProvider>(context, listen: false)
@@ -718,15 +743,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         } catch (e) {
           print('[DEBUG] Erro ao conectar provider no onMessage: $e');
         }
-      }
-      // Push silencioso de configuração (§4.6): o painel publicou algo;
-      // relê o app_config sem mostrar nada.
-      if (message.data['tipo'] == 'config') {
-        if (mounted) {
-          final auth = Provider.of<Auth>(context, listen: false);
-          await carregarAppConfig(api: ApiClient(), matricula: auth.matricula, senha: auth.password);
-        }
-        return;
       }
       registrar('push.receber', dados: {
         if (message.data['notificacao_soupm'] != null) 'notificacao_soupm': '${message.data['notificacao_soupm']}',

@@ -9,6 +9,7 @@ import '../enderecos.dart';
 import '../erros/falha_app.dart';
 import '../log/registro_log.dart';
 import '../rede/api_client.dart';
+import '../rede/cliente_http.dart';
 import '../../features/ajuda/ajuda_modelo.dart';
 import '../design/arte_cartao.dart';
 import '../../features/inicio/preferencias_inicio.dart';
@@ -289,6 +290,10 @@ class AppConfig {
     this.sessao = 'publica',
     this.versoes = const {},
     this.tempoLimiteRede = const Duration(seconds: 15),
+    this.conexoesPorHost,
+    this.ociosoRede,
+    this.log = ConfigLog.padrao,
+    this.espalharBusca = const Duration(seconds: 60),
     this.menu = const [],
     this.home,
     this.maisUsados,
@@ -315,6 +320,22 @@ class AppConfig {
   final String sessao;
   final Map<String, RegraVersao> versoes;
   final Duration tempoLimiteRede;
+
+  /// Quantas conexões ao mesmo tempo com o mesmo servidor (`rede.conexoes`);
+  /// nulo = o padrão do [ClienteHttpApp] (docs/CARGA_DO_APP.md 2.1).
+  final int? conexoesPorHost;
+
+  /// Quanto tempo a conexão ociosa fica guardada (`rede.ocioso_s`). Tem de
+  /// ficar abaixo do `KeepAliveTimeout` do servidor, que hoje é 5 s.
+  final Duration? ociosoRede;
+
+  /// Ritmo e conteúdo do log (`log`), editado no painel (§2.4).
+  final ConfigLog log;
+
+  /// Até quanto tempo a busca disparada por push espera antes de sair
+  /// (`rede.espalhar_s`). O aviso continua instantâneo; o que se espalha é a
+  /// corrida ao servidor logo depois dele (docs/CARGA_DO_APP.md 2.2).
+  final Duration espalharBusca;
 
   /// Vazio enquanto não houver sessão: o app usa o menu do código.
   final List<ItemMenu> menu;
@@ -398,7 +419,11 @@ class AppConfig {
         if (r != null) versoes['${e.key}'] = r;
       }
     }
-    final timeout = (j['rede'] is Map) ? j['rede']['timeout_s'] : null;
+    final rede = j['rede'] is Map ? j['rede'] as Map : const {};
+    final timeout = rede['timeout_s'];
+    final conexoes = rede['conexoes'];
+    final ocioso = rede['ocioso_s'];
+    final espalhar = rede['espalhar_s'];
     return AppConfig(
       origem: origem,
       versaoConfig: (j['versao_config'] as num?)?.toInt() ?? 0,
@@ -407,6 +432,15 @@ class AppConfig {
       tempoLimiteRede: timeout is num && timeout >= 3 && timeout <= 60
           ? Duration(seconds: timeout.toInt())
           : const Duration(seconds: 15),
+      conexoesPorHost:
+          conexoes is num && conexoes >= 2 && conexoes <= 16 ? conexoes.toInt() : null,
+      ociosoRede: ocioso is num && ocioso >= 1 && ocioso <= 60
+          ? Duration(seconds: ocioso.toInt())
+          : null,
+      log: ConfigLog.deJson(j['log']),
+      espalharBusca: espalhar is num && espalhar >= 0 && espalhar <= 600
+          ? Duration(seconds: espalhar.toInt())
+          : const Duration(seconds: 60),
       menu: ItemMenu.lista(j['menu']),
       home: j['home'] is List ? BlocoInicio.lista(j['home']) : null,
       textos: j['textos'] is Map
@@ -441,6 +475,14 @@ class AppConfig {
       ],
       recebidoEm: recebidoEm,
     );
+  }
+
+  /// Passa para a camada de conexão e para o log o que o painel mandou.
+  /// Chamado pelo [RepositorioConfig] a cada leitura, inclusive a da cópia
+  /// guardada: sem rede o app continua com o último ajuste conhecido.
+  void aplicarAoApp() {
+    ClienteHttpApp.ajustar(conexoesPorHost: conexoesPorHost, ocioso: ociosoRede);
+    RegistroLog.atual?.aplicar(log);
   }
 
   SituacaoVersao situacaoVersao(String plataforma, String instalada) {
@@ -605,6 +647,7 @@ class RepositorioConfig {
         'versao': config.versaoConfig,
         'origem': r.naoMudou ? 'cache' : 'rede',
       });
+      config.aplicarAoApp();
       semConexao.value = false;
       return atual = config;
     } on FalhaApp catch (f) {
@@ -612,7 +655,9 @@ class RepositorioConfig {
       registrar('config.recebida',
           resultado: 'falhou', codigo: f.codigo, dados: {'origem': 'cache'});
       semConexao.value = true;
-      return atual = daCopia() ?? AppConfig.padrao;
+      final copia = daCopia() ?? AppConfig.padrao;
+      copia.aplicarAoApp();
+      return atual = copia;
     }
   }
 }

@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:projetonovo/core/config/app_config.dart';
+import 'package:projetonovo/core/log/registro_log.dart';
 import 'package:projetonovo/core/rede/api_client.dart';
+import 'package:projetonovo/core/rede/cliente_http.dart';
 
 class _ArmazemMemoria implements ArmazemConfig {
   ({String json, String? etag, DateTime? em, String quem})? guardado;
@@ -190,4 +192,66 @@ void testesFase2() {
     expect(c.blocoLigado('home.dicas'), isTrue);
     expect(c.maisUsados, isNull);
   });
+  // ── docs/CARGA_DO_APP.md 2.1 e 2.4: a rede e o log vêm do painel ─────────
+
+  test('o painel manda o pool de conexões e o ritmo do log', () {
+    final c = AppConfig.deJson({
+      'code': 1,
+      'rede': {'timeout_s': 20, 'conexoes': 4, 'ocioso_s': 3, 'espalhar_s': 45},
+      'log': {'ativo': true, 'lote': 80, 'intervalo_s': 300},
+    }, origem: OrigemConfig.rede);
+
+    expect(c.tempoLimiteRede, const Duration(seconds: 20));
+    expect(c.conexoesPorHost, 4);
+    expect(c.ociosoRede, const Duration(seconds: 3));
+    expect(c.espalharBusca, const Duration(seconds: 45));
+    expect(c.log.lote, 80);
+    expect(c.log.intervalo, const Duration(seconds: 300));
+  });
+
+  test('sem os campos novos, o app usa os padrões dele', () {
+    final c = AppConfig.deJson({'code': 1}, origem: OrigemConfig.rede);
+    expect(c.conexoesPorHost, isNull, reason: 'vale o padrão do ClienteHttpApp');
+    expect(c.ociosoRede, isNull);
+    expect(c.log.ativo, isTrue);
+    expect(c.log.intervalo, const Duration(seconds: 180));
+  });
+
+  test('aplicarAoApp passa o ajuste para a camada de conexão', () {
+    AppConfig.deJson({
+      'code': 1,
+      'rede': {'conexoes': 5, 'ocioso_s': 2},
+    }, origem: OrigemConfig.rede).aplicarAoApp();
+
+    expect(ClienteHttpApp.conexoesPorHost, 5);
+    expect(ClienteHttpApp.ocioso, const Duration(seconds: 2));
+    ClienteHttpApp.fechar();
+  });
+
+  test('aplicarAoApp passa o ajuste para o log em uso', () async {
+    final log = RegistroLog(
+      armazem: _ArmazemLogVazio(),
+      enviar: (_) async {},
+      matricula: () => '1',
+    );
+    RegistroLog.atual = log;
+    addTearDown(() => RegistroLog.atual = null);
+
+    expect(log.config.intervalo, const Duration(seconds: 180));
+    AppConfig.deJson({
+      'code': 1,
+      'log': {'intervalo_s': 600, 'ativo': false},
+    }, origem: OrigemConfig.rede).aplicarAoApp();
+
+    expect(log.config.intervalo, const Duration(seconds: 600));
+    expect(log.config.ativo, isFalse);
+    ClienteHttpApp.fechar();
+  });
+}
+
+class _ArmazemLogVazio implements ArmazemLog {
+  @override
+  Future<List<Map<String, Object?>>> ler() async => [];
+  @override
+  Future<void> gravar(List<Map<String, Object?>> itens) async {}
 }
