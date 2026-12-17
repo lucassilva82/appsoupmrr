@@ -73,3 +73,9 @@ flutter_*.png
 
 # Skills do Claude Code: só os links ficam no git (tools/skills.txt)
 /.claude/skills/
+
+# Variaveis de ambiente das Cloud Functions (NOTIFICAR_TODOS_TOKEN e afins).
+# Este repositorio e publico: nunca versione o .env.
+functions/.env
+functions/.env.*
+!functions/.env.example
