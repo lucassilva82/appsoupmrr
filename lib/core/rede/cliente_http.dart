@@ -135,7 +135,8 @@ class ClienteHttpApp {
     if (!kDebugMode) return;
     final itens = _contagem.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    debugPrint('[REDE] $titulo: $pedidos');
+    debugPrint('[REDE] $titulo: $pedidos '
+        '(limite de ${conexoesPorHost ?? '?'} conexões)');
     for (final e in itens) {
       debugPrint('[REDE]   ${e.value.toString().padLeft(3)}  ${e.key}');
     }

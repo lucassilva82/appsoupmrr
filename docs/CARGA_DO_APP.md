@@ -83,8 +83,34 @@ multiplicam os avisos, e cada aviso multiplica por 29.
 
 | # | O quê | Compra |
 |---|---|---|
-| 1.1 | Unificar `listamesescontracheque.php` e `listamesescontracheque_new.php`, que o app chama **os dois** (13.416 e 13.433 em dezembro) | −1 chamada por abertura, sem tocar no app |
+| 1.1 | Unificar `listamesescontracheque.php` e `listamesescontracheque_new.php`, que o app chama **os dois** (13.416 e 13.433 em dezembro) | −1 chamada por abertura; **precisa de versão nova do app também**, ver abaixo |
 | 1.2 | Cache de verdade no `app_config.php`: hoje 8.754 respostas com corpo inteiro contra 5.090 com 304 | −63% do corpo trafegado |
+
+**O que a 1.1 exige, medido em 17/12/2026 — e o atalho que NÃO funciona.**
+Para o ano corrente, uma das duas chamadas é lixo garantido: as fontes são
+`contracheque2023cabecalho` (a antiga) e `public.vw_cc_novo_1` (a nova), e
+elas cobrem anos diferentes:
+
+| Fonte | Anos que tem | Meses de 2025 |
+|---|---|---|
+| antiga (`contracheque2023cabecalho`) | 2023, 2024, 2025 | **1 a 7** |
+| nova (`vw_cc_novo_1`) | 2025, 2026 | **agosto a dezembro** |
+
+Em 2026 a antiga responde **zero**, sempre — o app gasta um pedido por
+abertura para receber uma lista vazia. (Isso ficou escondido por um
+`debugPrint` que imprimia o **total da lista** nas duas fontes, então a antiga
+vazia saía como "12", igual à nova, e parecia que as duas traziam a mesma
+coisa. Corrigido.)
+
+O atalho tentador é *"só chama a antiga se a nova vier vazia"*. **Ele quebra o
+contracheque de 2025**: naquele ano as duas não se sobrepõem, se completam — a
+troca de sistema foi em agosto. A nova responderia agosto–dezembro, a antiga
+nunca seria chamada, e o militar perderia **janeiro a julho** sem erro nenhum.
+
+Então a regra é por ano, e o ano **muda sozinho** (em 2027 a antiga nunca mais
+terá nada). Cravar isso no app é o que o CLAUDE.md proíbe. O certo é a API
+unificar — e, como o app atual chama os dois endpoints, aproveitar isso pede
+versão nova do app de qualquer forma.
 
 ### Fase 2 — App (uma versão, com os 62 commits já represados)
 
@@ -97,6 +123,20 @@ multiplicam os avisos, e cada aviso multiplica por 29.
 | 2.3 | `log.php`: menos chamadas | Relógio de 30 s → 180 s; `tela.abrir` e `comunicado.popup_fechar` só viram passo do erro; a abertura só manda com mais de um registro na fila |
 | 2.4 | Ler do painel `lote`, `intervalo_s`, `ativo` e as listas de eventos | `ConfigLog`, mais `rede.conexoes`, `rede.ocioso_s` e `rede.espalhar_s`. É a última versão necessária para mexer no log |
 | 2.5 | Fechar o socket no timeout | O pedido abandonado é encadeado a um descarte que tira o socket do pool e o destrói, em vez de deixá-lo aberto até o `Timeout` de 300 s do servidor |
+
+**Quanto o limite de conexões rende, medido em 17/12/2026** (mesmo aparelho,
+mesma conta, três aberturas de cada):
+
+| Limite por host | Conexões numa abertura |
+|---|---|
+| sem a mudança (uma por pedido) | 16 |
+| 6 (o padrão de hoje) | 8 |
+| 3 | **5** |
+
+O limite sai do painel (`rede.conexoes`), então **dá para ajustar sem versão
+nova e medir com a tropa**, que é a medição que vale. Fica em 6 porque o custo
+de 3 — quanto a abertura demora mais — não foi medido aqui: o `ms` do evento
+`app.abrir` só cobre até o primeiro quadro, e os cards buscam depois.
 
 **O pool foi dimensionado pelo que o servidor manda**, medido no `httpd.conf`
 em 16/12/2026: `KeepAliveTimeout 5`, `MaxKeepAliveRequests 100`. Daí 6

@@ -275,6 +275,7 @@ class DadosSql {
 
     // API nova
     if (response.statusCode == 200) {
+      final antes = mesesContracheque.length;
       try {
         var dados = _safeJsonDecode(response);
         dados.forEach((element) {
@@ -291,7 +292,11 @@ class DadosSql {
           );
           mesesContracheque.add(mesContracheque);
         });
-        debugPrint('[CC] meses pela API nova: ${mesesContracheque.length}');
+        // Quantos ESTA fonte trouxe, não o total da lista: os dois prints
+        // mostravam `mesesContracheque.length`, então a antiga vazia saía
+        // como "12", igual à nova, e parecia que as duas traziam a mesma
+        // coisa. Instrumento que mente (APRENDIZADOS §53).
+        debugPrint('[CC] meses pela API nova: ${mesesContracheque.length - antes}');
       } catch (error) {
         // Mostra/log o erro se necessário
       }
@@ -299,6 +304,7 @@ class DadosSql {
 
     // API antiga
     if (responseOld.statusCode == 200) {
+      final antes = mesesContracheque.length;
       try {
         var dadosOld = _safeJsonDecode(responseOld);
         dadosOld.forEach((element) {
@@ -315,7 +321,7 @@ class DadosSql {
           );
           mesesContracheque.add(mesContracheque);
         });
-        debugPrint('[CC] meses pela API antiga: ${mesesContracheque.length}');
+        debugPrint('[CC] meses pela API antiga: ${mesesContracheque.length - antes}');
       } catch (error) {
         // Trate o erro se necessário
       }
