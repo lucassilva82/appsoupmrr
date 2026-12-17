@@ -21,10 +21,43 @@ Os números que mandam neste plano, todos medidos em 16/12:
 | No dia da queda | **~240 req/min** |
 | Atendimentos simultâneos do Apache | 150 |
 | Presos agora, com o servidor parado (load 0,3) | **15**, SS médio 188 s |
-| Requisições por abertura do app | **28,8** |
-| Chamadas ao `log.php` em dezembro | 40.102, para 25.812 registros |
+| Requisições por abertura do app | **22,5** (ver a correção abaixo) |
+| Chamadas ao `log.php` em dezembro | 15.741 do app, 2,65 por abertura |
 | Lugares que criam `ApiClient()` | **18** (um pool de conexões cada) |
 | Arquivos que usam `package:http` direto | 25, com 43 chamadas soltas |
+
+**Correção de 16/12/2026, ao começar a Fase 2.** A primeira versão desta
+tabela dizia 28,8 pedidos por abertura e 40.102 chamadas ao `log.php`. Os dois
+números contavam junto o que **não é o app**: a sonda do próprio servidor bate
+no `log.php` a cada minuto (22.955 das 40.102, 57%, com user-agent
+`SouPMRR-sonda/1.0` e vindas do IP do próprio servidor), e há robôs e
+navegadores no meio. Separando pelo user-agent do app (`Dart/3.13`) e contando
+só dezembro:
+
+| | Medido |
+|---|---|
+| Pedidos do app, 1 a 16/12 | 133.586 |
+| Aberturas (`app.abrir`) no mesmo período | 5.944 |
+| **Pedidos por abertura** | **22,5** |
+| `log.php`, só o app | 15.741 — 2,65 por abertura, 11,8% do tráfego |
+
+É o §53 outra vez: o instrumento respondeu com exatidão a uma pergunta que não
+era a nossa. A direção não muda — o log continua sendo o endpoint mais chamado
+do app —, mas o tamanho sim, e é por este número que a Fase 2 vai ser medida.
+
+Por endereço, pedidos do app por abertura (mesmo período):
+
+| Endpoint | /abertura | | Endpoint | /abertura |
+|---|---|---|---|---|
+| `log.php` | 2,65 | | `buscapormatricula.php` | 0,95 |
+| `exibecontracheque_new.php` | 2,53 | | `buscasituacaofuncional.php` | 0,95 |
+| `app_config.php` | 2,13 | | `comunicados.php` | 0,93 |
+| `listamesescontracheque_new.php` | 2,05 | | `status_email.php` | 0,93 |
+| `listamesescontracheque.php` | 2,05 | | `login.php` | 0,67 |
+| `buscaplanodeferias.php` | 1,69 | | `dispositivo.php` | 0,66 |
+| `listar_policial_iper.php` | 1,49 | | os demais | 0,30 |
+| `pendencias.php` | 1,42 | | | |
+| `carreira.php` | 0,98 | | | |
 
 **O diagnóstico:** o servidor não cai por volume. Cai porque conexão morta
 (celular que perde o sinal, varredura de fora) ocupa um dos 150 atendimentos
@@ -55,13 +88,35 @@ multiplicam os avisos, e cada aviso multiplica por 29.
 
 ### Fase 2 — App (uma versão, com os 62 commits já represados)
 
-| # | O quê | Compra |
+**Feita em 16/12/2026.** O que cada item entregou:
+
+| # | O quê | Como ficou |
 |---|---|---|
-| 2.1 | **Um cliente HTTP só**, compartilhado. Hoje são 18 `ApiClient` + 43 chamadas soltas, cada um com pool próprio | as 29 requisições passam a viajar em 1–2 conexões reusadas em vez de abrir dezenas |
-| 2.2 | **Espalhar a busca, não o aviso**: ao receber push, esperar um tempo aleatório de 0–60 s antes de buscar os dados | push instantâneo (o que o usuário quer) **com** carga distribuída |
-| 2.3 | `log.php`: de 6,8 chamadas por abertura para 1 | −24% de todo o tráfego do app |
-| 2.4 | Ler do painel `lote`, `intervalo_s`, `ativo` e a lista de eventos que não viram linha — hoje a chave existe em `soupm_config` e **o app ignora os três** | última versão necessária para mexer no log |
-| 2.5 | Fechar o socket no timeout: `.timeout()` do Dart abandona o Future sem fechar a conexão | menos conexão órfã por falha |
+| 2.1 | **Um cliente HTTP só**, compartilhado. Eram 18 `ApiClient` + 43 chamadas soltas, cada um com pool próprio | O `main` roda o app dentro de `http.runWithClient`, então todo `http.Client()` — o do `ApiClient` e o que as funções de topo do pacote criam por baixo — vem do `ClienteHttpApp` e aponta para o mesmo `HttpClient`. As 43 chamadas soltas não precisaram ser reescritas |
+| 2.2 | **Espalhar a busca, não o aviso** | O push silencioso de configuração espera de 0 a 60 s antes de reler o `app_config`. O aviso continua instantâneo |
+| 2.3 | `log.php`: menos chamadas | Relógio de 30 s → 180 s; `tela.abrir` e `comunicado.popup_fechar` só viram passo do erro; do `sessao.biometria` só a falha vira linha; a abertura só manda com mais de um registro na fila |
+| 2.4 | Ler do painel `lote`, `intervalo_s`, `ativo` e as listas de eventos | `ConfigLog`, mais `rede.conexoes`, `rede.ocioso_s` e `rede.espalhar_s`. É a última versão necessária para mexer no log |
+| 2.5 | Fechar o socket no timeout | O pedido abandonado é encadeado a um descarte que tira o socket do pool e o destrói, em vez de deixá-lo aberto até o `Timeout` de 300 s do servidor |
+
+**O pool foi dimensionado pelo que o servidor manda**, medido no `httpd.conf`
+em 16/12/2026: `KeepAliveTimeout 5`, `MaxKeepAliveRequests 100`. Daí 6
+conexões por host e **4 s de ocioso** — abaixo dos 5 s do servidor, porque
+guardar a conexão por mais tempo que ele é guardar uma que o outro lado já
+fechou, e o pedido seguinte falha ou gasta um ida e volta para descobrir. O
+padrão do `dart:io` é 15 s, três vezes o do servidor.
+
+**Como se prova:** `test/core/cliente_http_test.dart` sobe um servidor HTTP de
+verdade e conta conexões pela porta de origem do cliente — 20 pedidos numa
+conexão só dentro da zona contra 5 em 5 fora dela —, e o teste do prazo foi
+conferido falhando sem a correção. `test/core/registro_log_test.dart` e
+`test/core/espalhar_test.dart` cobrem 2.2, 2.3 e 2.4.
+
+**O que ficou de fora, com motivo.** O `bindUser` do mesmo `onMessage` não
+espera: com a fonte de avisos em `firestore`, que é a de produção, o stream já
+está ligado e a chamada volta sem tocar na rede; quando a fonte virar `api`
+ela passa a alimentar o banner que o militar vê com o app aberto (no iOS o
+banner do sistema não aparece em primeiro plano), e atrasar o que ele está
+olhando é o oposto do que isto quer. Decidir junto com o corte da fonte.
 
 ### Fase 3 — Painel
 

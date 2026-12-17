@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
@@ -105,12 +106,50 @@ class ClienteHttpApp {
   static int? get conexoesPorHost => _io?.maxConnectionsPerHost;
   static Duration? get ocioso => _io?.idleTimeout;
 
+  // ── Contagem de pedidos (só em debug) ──────────────────────────────────
+  //
+  // O instrumento que mede o alvo do plano ("menos de 8 pedidos por
+  // abertura"): como toda chamada do app passa por aqui, inclusive as 43
+  // soltas, basta contar na saída. Antes disso o único jeito era dividir o
+  // log de acesso do servidor pelas aberturas no banco — que foi como se
+  // mediu o antes, e que mistura o tráfego do app com o da sonda e dos
+  // robôs. Fica fora do binário da loja: em release o contador não roda.
+
+  static final Map<String, int> _contagem = {};
+
+  /// Quantos pedidos por caminho desde a abertura (vazio em release).
+  static Map<String, int> get contagem => Map.unmodifiable(_contagem);
+
+  /// Quantos pedidos no total desde a abertura (zero em release).
+  static int get pedidos => _contagem.values.fold(0, (a, b) => a + b);
+
+  static void _contar(Uri url) {
+    if (!kDebugMode) return;
+    final caminho = url.path.split('/').last;
+    _contagem[caminho.isEmpty ? url.host : caminho] =
+        (_contagem[caminho.isEmpty ? url.host : caminho] ?? 0) + 1;
+  }
+
+  /// Imprime o resumo no console, do mais chamado para o menos.
+  static void resumo([String titulo = 'pedidos desta abertura']) {
+    if (!kDebugMode) return;
+    final itens = _contagem.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    debugPrint('[REDE] $titulo: $pedidos');
+    for (final e in itens) {
+      debugPrint('[REDE]   ${e.value.toString().padLeft(3)}  ${e.key}');
+    }
+  }
+
+  static void zerarContagem() => _contagem.clear();
+
   /// Fecha de verdade. Só os testes chamam: em produção o cliente vive
   /// enquanto o app viver.
   static void fechar() {
     _real?.close();
     _real = null;
     _io = null;
+    _contagem.clear();
   }
 }
 
@@ -124,8 +163,10 @@ class _ClienteDaZona extends http.BaseClient {
   final http.Client _dono;
 
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest pedido) =>
-      _dono.send(pedido);
+  Future<http.StreamedResponse> send(http.BaseRequest pedido) {
+    ClienteHttpApp._contar(pedido.url);
+    return _dono.send(pedido);
+  }
 
   @override
   void close() {

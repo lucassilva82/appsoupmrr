@@ -127,4 +127,16 @@ void main() {
             'do outro lado ela ocupa um atendimento do Apache até o '
             'Timeout de 300 s (APRENDIZADOS §59)');
   });
+  test('conta os pedidos por caminho, para medir o alvo do plano', () async {
+    ClienteHttpApp.zerarContagem();
+    await http.runWithClient(() async {
+      await http.get(url);
+      await http.get(url);
+      await http.get(Uri.parse('http://127.0.0.1:${servidor.port}/outro.php'));
+    }, ClienteHttpApp.novo);
+
+    expect(ClienteHttpApp.pedidos, 3);
+    expect(ClienteHttpApp.contagem['x'], 2);
+    expect(ClienteHttpApp.contagem['outro.php'], 1);
+  });
 }

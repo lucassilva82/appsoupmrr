@@ -14,6 +14,7 @@ import '../config/app_config.dart';
 import '../enderecos.dart';
 import '../erros/falha_app.dart';
 import '../rede/api_client.dart';
+import '../rede/cliente_http.dart';
 import 'registro_log.dart';
 
 /// Liga o log do app: lê versão e aparelho, cria a fila, registra a abertura
@@ -116,6 +117,10 @@ class _CicloDoApp with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState estado) {
     switch (estado) {
       case AppLifecycleState.paused:
+        // Só em debug: quantos pedidos esta abertura custou, por caminho.
+        // É o instrumento do alvo de docs/CARGA_DO_APP.md ("menos de 8 por
+        // abertura"); em release não roda.
+        ClienteHttpApp.resumo();
         unawaited(_log.evento('app.fundo').then((_) => _log.enviar()));
         _log.pararRelogio();
       case AppLifecycleState.resumed:
