@@ -3180,3 +3180,46 @@ caro três vezes neste arquivo (§27, §37, §50).
 
 **Regra que fecha as duas:** teste que não pode falhar não é teste. Antes de
 aceitar um verde, perguntar o que ele teria feito se estivesse vermelho.
+
+---
+
+## 60. Três instrumentos errados seguidos, e só o terceiro se denunciou
+
+**O dia (16 e 17/12/2026).** A Fase 2 do `docs/CARGA_DO_APP.md` é toda sobre
+um número: quantos pedidos e quantas conexões o app custa por abertura. Para
+medir isso usei três instrumentos, um depois do outro, e **os três estavam
+errados**. Cada um devolveu um número plausível.
+
+| Instrumento | Respondeu | O que ele media de verdade |
+|---|---|---|
+| `zcat log \| grep -c '/flutter/'` | 28,8 pedidos por abertura | somava a **sonda do próprio servidor** (22.955 das 40.102 chamadas ao `log.php`, 57%) e os robôs |
+| `netstat \| grep <ip>.443` | 16 antes, **9** depois | todos os processos do Mac e **todos os sites daquele IP** (operar, intranet, nomear) |
+| `lsof -nP -p $PID -iTCP@<ip>` | **97** conexões | sem `-a`, o `lsof` é **OU**: listou os arquivos abertos do processo junto |
+
+**O que me salvou não foi cuidado, foi um número impossível.** 97 conexões
+para 16 pedidos não fecha de jeito nenhum, e aí fui olhar o instrumento. O
+**9** do netstat, esse, era perfeitamente plausível — e era o número que eu
+queria ver. Eu estava a um passo de relatar "−44% de conexões" com um
+instrumento que contava o navegador do Mac junto.
+
+**A regra que fica, e que o §53 não dizia:** o §53 ensina a desconfiar quando
+a evidência é uma **ausência** ("não apareceu"). Este caso é o contrário e é
+mais perigoso: a evidência era uma **confirmação**. Quando a medição concorda
+com o que você espera, o instrumento merece o mesmo escrutínio que a
+conclusão — porque a conclusão certa não torna a medição certa, e ninguém
+confere o que já está do jeito que queria.
+
+**E o que de fato expôs o instrumento ruim foi repetir.** Três amostras do
+*mesmo* binário com o netstat deram **9, 15, 15**. Medida que não se repete
+não é medida, é uma leitura. Com o instrumento certo (só o processo do app,
+só o nosso IP, com `-a`), as três amostras de cada lado foram **16, 16, 16**
+antes e **8, 8, 8** depois — estável, e aí o resultado vale.
+
+É o §50 outra vez, pela terceira forma: lá, três amostras que confirmavam
+eram "a hipótese se olhando no espelho". Aqui, a primeira amostra que
+confirmava quase virou um resultado publicado.
+
+**O detalhe de ferramenta que vale guardar:** `lsof -p X -i Y` **não** é
+"conexões do processo X para Y". É "arquivos de X **ou** conexões com Y". A
+interseção pede `-a`. A mesma armadilha está em `lsof -u`, `-c` e `-i`
+combinados.

@@ -138,6 +138,45 @@ presos com o servidor parado**, 7 deles de um endereço dos EUA que fez
 Sem isso, as fases acima dão folga, mas uma conexão morta continua custando
 5 minutos de um atendimento.
 
+## O que a Fase 2 mudou, medido
+
+Mesmo aparelho, mesma conta real em produção, mesma abertura, **três amostras
+de cada**, com o binário de antes (`21a5c55`) e o de depois (`622c808`):
+
+| | Antes | Depois |
+|---|---|---|
+| **Conexões TCP do app para `pmrr.online:443`** | 16, 16, 16 | **8, 8, 8** |
+| Pedidos na mesma abertura | ~17 | 16 (14 nossos + 2 do Operar) |
+
+**Metade das conexões**, que é o que ocupa atendimento do Apache — e era um
+pedido por conexão antes, porque nada era reusado. É esta a linha que o §59
+mandava atacar.
+
+### O alvo de "menos de 8 pedidos por abertura" não foi alcançado, e não é
+### a Fase 2 que o alcança
+
+Medido no aparelho, uma abertura já logada custa 14 pedidos ao nosso
+servidor, e quase todos têm dono:
+
+| Pedido | Para quê |
+|---|---|
+| `app_config.php` ×2 | um público (antes do login, para a versão mínima) e um do militar |
+| `buscapormatricula` + `buscasituacaofuncional` | a ficha, atualizada em segundo plano (APRENDIZADOS §39) |
+| `listamesescontracheque` + `_new` | **a mesma coisa, duas vezes** — é a Fase 1.1, da API |
+| `exibecontracheque_new` | card do contracheque |
+| `listar_policial_iper` | card do tempo de serviço |
+| `buscaplanodeferias` | card das férias |
+| `carreira.php` | card da carreira |
+| `comunicados.php` | carrossel de comunicados |
+| `pendencias.php` | "Suas pendências" |
+| `status_email.php` | pendência de e-mail não confirmado |
+| `log.php` | o log (era 2,65 na média de dezembro) |
+
+Tirando a duplicata do contracheque, **são sete cards da Início, cada um com
+a sua busca**. Chegar a 8 exige juntá-las num endpoint de resumo da Início —
+mudança de API e de produto, não listada em 2.1–2.5. Fica como proposta, com
+o número que a sustenta: sete pedidos virariam um.
+
 ## Como medir se funcionou
 
 Antes e depois, no mesmo formato, para a comparação não depender de memória:
@@ -156,3 +195,25 @@ curl -s 'http://127.0.0.1/whm-server-status' | tr -d '\n' \
 
 Alvo: **menos de 8 requisições por abertura** e nenhum pico de atendimentos
 presos durante um envio para toda a tropa.
+
+**Cuidado com os dois comandos acima: eles contam a mais.** O `grep` por
+`/flutter/` soma a sonda do próprio servidor e os robôs — foi assim que este
+plano nasceu dizendo 28,8. Para contar só o app, filtre o user-agent:
+
+```
+zcat ~/logs/pmrr.online-ssl_log-<Mes>-2026.gz \
+ | grep 'Dart/3' | grep '/<Mes>/2026' | grep -cE '"(GET|POST) /flutter/'
+```
+
+E **conexões**, que é o que de fato prende atendimento, não se contam no log
+de acesso. No aparelho, com o app rodando no simulador:
+
+```
+# so o processo do app, so o nosso IP; o -a e obrigatorio (sem ele lsof e OU)
+for PID in $(pgrep -f '/Runner$'); do
+  lsof -nP -a -p "$PID" -iTCP@108.174.149.220
+done | awk 'NR>1 {print $9}' | sed 's/->.*//' | sort -u | wc -l
+```
+
+Em debug o próprio app conta os pedidos: o resumo por caminho sai no console
+(`[REDE] pedidos desta abertura: N`) quando o app vai para o fundo.
