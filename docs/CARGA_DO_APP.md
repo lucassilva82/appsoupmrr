@@ -10,7 +10,7 @@
 ## Por que existe
 
 Em 26/11 o aviso do contracheque derrubou o HTTPS por 40 minutos
-(APRENDIZADOS §58). A investigação de 16/12 (§59) mostrou que **o volume não
+(APRENDIZADOS §58). A investigação de 16/12 (§60) mostrou que **o volume não
 era o problema**, e que a correção que eu ia pedir ao servidor era a errada.
 
 Os números que mandam neste plano, todos medidos em 16/12:
