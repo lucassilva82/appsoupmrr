@@ -10,9 +10,11 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ambiente_app.dart';
+import '../config/app_config.dart';
 import '../enderecos.dart';
 import '../erros/falha_app.dart';
 import '../rede/api_client.dart';
+import '../rede/cliente_http.dart';
 import 'registro_log.dart';
 
 /// Liga o log do app: lê versão e aparelho, cria a fila, registra a abertura
@@ -35,6 +37,9 @@ Future<void> iniciarLog({
     enviar: (itens) => _enviarLote(api, itens),
     matricula: matricula,
     aparelhoId: await aparelhoIdApp(),
+    // O `app_config` costuma chegar depois daqui; quando chegar, o
+    // `aplicarAoApp` troca por ele (docs/CARGA_DO_APP.md 2.4).
+    config: RepositorioConfig.atual.log,
   );
   RegistroLog.atual = log;
 
@@ -53,7 +58,13 @@ Future<void> iniciarLog({
     if (await _modelo() case final m?) 'modelo': m,
   });
   log.iniciarRelogio();
-  unawaited(log.enviar());
+  // `minimo: 2` de propósito: se a sessão anterior já esvaziou a fila, aqui
+  // só há o `app.abrir`, e abrir conexão para entregar um registro é o que
+  // fazia do log o endpoint mais chamado do app (2.3). Ele sai no primeiro
+  // relógio ou quando o app for para o fundo — a fila é guardada no
+  // aparelho, então nada se perde. Fila com sobra da sessão anterior
+  // (aparelho que ficou sem rede) continua saindo na hora.
+  unawaited(log.enviar(minimo: 2));
 }
 
 Future<void> _enviarLote(ApiClient api, List<Map<String, Object?>> itens) async {
@@ -106,6 +117,10 @@ class _CicloDoApp with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState estado) {
     switch (estado) {
       case AppLifecycleState.paused:
+        // Só em debug: quantos pedidos esta abertura custou, por caminho.
+        // É o instrumento do alvo de docs/CARGA_DO_APP.md ("menos de 8 por
+        // abertura"); em release não roda.
+        ClienteHttpApp.resumo();
         unawaited(_log.evento('app.fundo').then((_) => _log.enviar()));
         _log.pararRelogio();
       case AppLifecycleState.resumed:

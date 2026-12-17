@@ -13,9 +13,24 @@ import '../erros/falha_app.dart';
 //
 // Toda interação vira um evento `<modulo>.<acao>` e todo erro, mostrado ou
 // não, vira um registro com código. Tudo entra numa fila local (até 500, os
-// mais antigos saem primeiro) e vai em lotes de até 50 para `log.php`: a cada
-// 30 s, ao ir para o fundo e ao abrir. Sem rede, espera. Erro do próprio envio
-// não gera log, para não entrar em laço.
+// mais antigos saem primeiro) e vai em lotes para `log.php`: de tempos em
+// tempos, ao ir para o fundo e ao abrir. Sem rede, espera. Erro do próprio
+// envio não gera log, para não entrar em laço.
+//
+// Quanto custava, e por que o ritmo mudou (docs/CARGA_DO_APP.md 2.3, medido
+// em 16/12/2026): o log sozinho era 15.741 dos 133.586 pedidos do app em
+// dezembro, 2,65 por abertura, o endpoint mais chamado de todos. O relógio
+// disparava a cada 30 s e encontrava um punhado de eventos, então o app
+// abria conexão para entregar quase nada. Agora o relógio é de 180 s, e os
+// eventos de muito volume e pouco proveito deixaram de virar linha: só o
+// `app.abrir` responde por 23,2% dos registros, o `tela.abrir` por 19,1% e o
+// `sessao.biometria` por 18,5%. Deste último nada foi cortado: ele é a fonte
+// do indicador "Com biometria" do painel (ver [RegistroLog.soSeFalharPadrao]).
+//
+// Lote, intervalo, liga/desliga e as duas listas vêm do painel
+// (`soupm_config`, chave `log`), não do código: era a regra "nada de
+// configuração fixa no app" do CLAUDE.md sendo quebrada justamente onde a
+// chave já existia no banco e o app a ignorava.
 //
 // Nunca entra no log: senha, MD5, token, CPF completo, valores e conteúdo de
 // documentos. Os dados extras passam por [_limpar] antes de entrar na fila.
@@ -65,8 +80,9 @@ class RegistroLog {
     required String? Function() matricula,
     String? aparelhoId,
     this.limite = 500,
-    this.lote = 50,
-  })  : _armazem = armazem,
+    ConfigLog config = const ConfigLog(),
+  })  : _config = config,
+        _armazem = armazem,
         _enviar = enviar,
         _matricula = matricula,
         _aparelhoId = aparelhoId ?? _idAleatorio(),
@@ -84,16 +100,55 @@ class RegistroLog {
   /// Muda a cada abertura do app; junta tudo o que o militar fez numa sessão.
   final String sessaoId;
   final int limite;
-  final int lote;
 
-  /// Movimentos que só servem de contexto para um erro.
-  static const soPassos = {
+  ConfigLog _config;
+
+  /// O que o painel mandou (ou o padrão do app, enquanto ele não chega).
+  ConfigLog get config => _config;
+
+  int get lote => _config.lote;
+
+  /// Troca a configuração em uso. Reinicia o relógio quando o intervalo
+  /// mudou e ele estava correndo, senão a mudança só valeria na abertura
+  /// seguinte.
+  void aplicar(ConfigLog nova) {
+    final mudouRitmo = nova.intervalo != _config.intervalo;
+    _config = nova;
+    if (mudouRitmo && _relogio != null) iniciarRelogio();
+  }
+
+  /// Movimentos que, por padrão, só servem de contexto para um erro.
+  ///
+  /// `tela.abrir` entrou em 16/12/2026: eram 19,1% dos registros e o painel
+  /// já conta a mesma coisa pelo `funcao.tocar`, que diz o que o militar
+  /// escolheu. Nos passos do erro ele continua, que é onde serve — mostrar o
+  /// caminho até a falha.
+  static const soPassosPadrao = {
     'app.fundo',
     'app.voltar',
     'tela.sair',
     'rede.trocou',
     'config.recebida',
+    'tela.abrir',
+    'comunicado.popup_fechar',
   };
+
+  /// Eventos que só viram linha quando deram errado.
+  ///
+  /// **Vazio de propósito, e a lista do painel manda aqui.** `sessao.biometria`
+  /// chegou a entrar nesta lista em 16/12/2026, porque eram 18,5% dos
+  /// registros e quase todos diziam só "o Face ID funcionou". Era o corte
+  /// errado: o painel conta **esse evento** no funil de adoção
+  /// (`Indicadores.php`, "Com biometria": militares distintos com o evento em
+  /// 30 dias). Guardando só a falha, o indicador passaria a contar quem tem
+  /// problema com o Face ID em vez de quem o usa — e cairia sem dar erro
+  /// nenhum, que é o §37 e o §52 outra vez, dentro da própria tela que existe
+  /// para medir.
+  ///
+  /// Antes de pôr um evento aqui: procure quem o lê no painel. Volume alto
+  /// não quer dizer sem dono.
+  static const soSeFalharPadrao = <String>{};
+
   static const maxPassos = 20;
   final _passos = <Map<String, Object?>>[];
 
@@ -120,7 +175,11 @@ class RegistroLog {
       'em': DateTime.now().toIso8601String(),
     });
     if (_passos.length > maxPassos) _passos.removeAt(0);
-    if (soPassos.contains(nome)) return Future.value();
+    if (!_config.ativo) return Future.value();
+    if (_config.soPassos.contains(nome)) return Future.value();
+    if (resultado == 'ok' && _config.soSeFalhar.contains(nome)) {
+      return Future.value();
+    }
     return _acrescentar({
       'tipo': 'evento',
       'evento': nome,
@@ -137,7 +196,9 @@ class RegistroLog {
     bool mostrado = true,
     String? pilha,
   }) =>
-      _acrescentar({
+      !_config.ativo
+          ? Future.value()
+          : _acrescentar({
         'tipo': 'erro',
         'codigo': falha.codigo,
         'modulo': falha.codigo.split('-').first,
@@ -150,12 +211,16 @@ class RegistroLog {
       });
 
   /// Manda o lote mais antigo. Só tira da fila o que o servidor aceitou.
-  Future<void> enviar() async {
+  ///
+  /// [minimo] evita abrir conexão para entregar quase nada: a abertura do app
+  /// chama com 2, então uma fila que só tem o `app.abrir` espera o relógio ou
+  /// a ida para o fundo, em vez de gastar um pedido com um registro só.
+  Future<void> enviar({int minimo = 1}) async {
     if (_enviando) return;
     _enviando = true;
     try {
       final itens = await _emFila(_armazem.ler);
-      if (itens.isEmpty) return;
+      if (itens.length < minimo) return;
       final pedaco = itens.take(lote).toList();
       await _enviar(pedaco);
       await _emFila(() async {
@@ -174,10 +239,11 @@ class RegistroLog {
     }
   }
 
-  /// Envio a cada 30 s enquanto o app está aberto.
-  void iniciarRelogio({Duration intervalo = const Duration(seconds: 30)}) {
+  /// Envio de tempos em tempos enquanto o app está aberto, no intervalo que
+  /// o painel definir ([ConfigLog.intervalo]).
+  void iniciarRelogio({Duration? intervalo}) {
     _relogio?.cancel();
-    _relogio = Timer.periodic(intervalo, (_) => enviar());
+    _relogio = Timer.periodic(intervalo ?? _config.intervalo, (_) => enviar());
   }
 
   void pararRelogio() => _relogio?.cancel();
@@ -217,6 +283,61 @@ class RegistroLog {
     final r = Random.secure();
     return List.generate(
         16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+}
+
+/// O que o painel manda sobre o log (`soupm_config`, chave `log`).
+///
+/// A chave existe em produção desde a fase 0 da 2.2 e o app ignorava os três
+/// campos dela — contra a regra "nada de texto ou configuração fixa no app"
+/// do CLAUDE.md. Agora ela manda, e mexer no ritmo do log deixa de exigir
+/// versão nova (docs/CARGA_DO_APP.md 2.4).
+///
+/// Valor ausente ou fora da faixa usa o padrão do app: configuração errada no
+/// painel não pode calar o log nem inundar o servidor.
+class ConfigLog {
+  const ConfigLog({
+    this.ativo = true,
+    this.lote = 50,
+    this.intervalo = const Duration(seconds: 180),
+    this.soPassos = RegistroLog.soPassosPadrao,
+    this.soSeFalhar = RegistroLog.soSeFalharPadrao,
+  });
+
+  /// Desligado, nada é gravado nem enviado. Os passos continuam só na
+  /// memória, porque a tela de erro os mostra ao militar.
+  final bool ativo;
+
+  /// Quantos registros por pedido.
+  final int lote;
+
+  /// De quanto em quanto tempo a fila é mandada com o app aberto.
+  final Duration intervalo;
+
+  /// Eventos que não viram linha no banco; só ficam nos passos do erro.
+  final Set<String> soPassos;
+
+  /// Eventos que só viram linha quando o resultado não é `ok`.
+  final Set<String> soSeFalhar;
+
+  static const padrao = ConfigLog();
+
+  static ConfigLog deJson(Object? j) {
+    if (j is! Map) return padrao;
+    final lote = j['lote'];
+    final intervalo = j['intervalo_s'];
+    Set<String> lista(Object? v, Set<String> seVazio) => v is List && v.isNotEmpty
+        ? {for (final e in v) '$e'}
+        : seVazio;
+    return ConfigLog(
+      ativo: j['ativo'] is bool ? j['ativo'] as bool : true,
+      lote: lote is num && lote >= 1 && lote <= 500 ? lote.toInt() : 50,
+      intervalo: intervalo is num && intervalo >= 10 && intervalo <= 3600
+          ? Duration(seconds: intervalo.toInt())
+          : const Duration(seconds: 180),
+      soPassos: lista(j['so_passos'], RegistroLog.soPassosPadrao),
+      soSeFalhar: lista(j['so_se_falhar'], RegistroLog.soSeFalharPadrao),
+    );
   }
 }
 

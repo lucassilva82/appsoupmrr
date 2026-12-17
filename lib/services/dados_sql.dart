@@ -8,6 +8,8 @@ import 'package:projetonovo/models/ficha_funcional.dart';
 
 import '../models/contracheque_model.dart';
 import '../models/endereco.dart';
+import '../core/rede/api_client.dart';
+import '../features/contracheque/meses_repositorio.dart';
 import '../models/meses_contracheque_model.dart';
 import '../models/militar.dart';
 import '../models/telefone.dart';
@@ -264,69 +266,25 @@ class DadosSql {
     }
   }
 
+  /// A lista de meses com contracheque do ano.
+  ///
+  /// Um pedido só, ao `contracheque_meses.php` (docs/CARGA_DO_APP.md 1.1).
+  /// Antes eram dois — um por fonte da folha — e o app juntava as respostas
+  /// aqui; no ano corrente um deles voltava sempre vazio, porque a fonte
+  /// antiga para em 2025. Quem conhece o alcance de cada fonte agora é a API,
+  /// e tem de ser ela: em 2025 as duas se completam (a antiga tem janeiro a
+  /// julho; a troca de sistema foi em agosto), e o limite muda sozinho a cada
+  /// ano.
+  ///
+  /// O CPF continua no parâmetro porque as telas o usam nas chamadas
+  /// seguintes, mas ele não viaja no pedido: a API o lê do SIGRH pela
+  /// matrícula autenticada.
   Future<List<MesesContracheque>> listaMesesContracheque(
       String cpf, String ano) async {
-    final String url = "$_Url/listamesescontracheque_new.php?cpf=$cpf&ano=$ano";
-    final response = await http.get(Uri.parse(Uri.encodeFull(url)));
-    final String urlOld = "$_Url/listamesescontracheque.php?cpf=$cpf&ano=$ano";
-    final responseOld = await http.get(Uri.parse(Uri.encodeFull(urlOld)));
-
-    List<MesesContracheque> mesesContracheque = [];
-
-    // API nova
-    if (response.statusCode == 200) {
-      try {
-        var dados = _safeJsonDecode(response);
-        dados.forEach((element) {
-          MesesContracheque mesContracheque = MesesContracheque(
-            tipo: "B",
-            codProvento: "0",
-            mes: element['mes'].toString(),
-            mesExtenso: element['mes_extenso'],
-            relacaoTrabalho: element['relacaotrabalho'],
-            folha: (element['folha'] ?? '').toString(),
-            cpf: element['cpf'],
-            ano: ano.toString(),
-            matricula: element['matricula'].toString(),
-          );
-          mesesContracheque.add(mesContracheque);
-        });
-        debugPrint('[CC] meses pela API nova: ${mesesContracheque.length}');
-      } catch (error) {
-        // Mostra/log o erro se necessário
-      }
-    }
-
-    // API antiga
-    if (responseOld.statusCode == 200) {
-      try {
-        var dadosOld = _safeJsonDecode(responseOld);
-        dadosOld.forEach((element) {
-          MesesContracheque mesContracheque = MesesContracheque(
-            tipo: "A",
-            codProvento: element['cod_provento'].toString(),
-            mes: element['mes'].toString(),
-            mesExtenso: element['mes'],
-            relacaoTrabalho: element['lotacao'],
-            folha: element['lotacao'].toString(),
-            cpf: element['cpf'].toString(),
-            ano: ano.toString(),
-            matricula: element['matricula'].toString(),
-          );
-          mesesContracheque.add(mesContracheque);
-        });
-        debugPrint('[CC] meses pela API antiga: ${mesesContracheque.length}');
-      } catch (error) {
-        // Trate o erro se necessário
-      }
-    }
-
-    // Ordena a lista do mês mais novo (maior número) para o mais antigo (menor)
-    // Utiliza sua função converteMes para transformar o mês em número (string) e depois em int
-    mesesContracheque.sort((a, b) => int.parse(converteMes(b.mesExtenso))
-        .compareTo(int.parse(converteMes(a.mesExtenso))));
-
-    return mesesContracheque;
+    final lista = await MesesContrachequeRepositorio(api: ApiClient())
+        .listar(cpf, ano);
+    debugPrint('[CC] $ano: ${lista.length} meses');
+    return lista;
   }
 
   Future<ContrachequeModel> buscaContracheque(
