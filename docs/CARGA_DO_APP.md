@@ -97,6 +97,18 @@ presos com o servidor parado**, 7 deles de um endereço dos EUA que fez
 Sem isso, as fases acima dão folga, mas uma conexão morta continua custando
 5 minutos de um atendimento.
 
+**Decisão do usuário, 17/12/2026: não pedir nada ao servidor por enquanto.**
+*"Deixa assim mesmo. Caso dê problema novamente a gente mexe no servidor."*
+A mensagem ao responsável está escrita e medida; fica guardada, e só sai se
+acontecer de novo. **Isto não é pendência esquecida — é escolha, com autor e
+data.** Quem reabrir o assunto por achar que ficou solto está desfazendo uma
+decisão, não corrigindo um descuido.
+
+O que a decisão aceita, dito claro: o próximo aviso do contracheque sai por
+volta de **26/12**, e a Fase 2 não estará publicada até lá. O servidor chega
+nesse dia com a compressão (Fase 1) e com o alerta do painel (Fase 3, se a
+sonda estiver publicada), mas com o `Timeout` ainda em 300 s.
+
 ## Como medir se funcionou
 
 Antes e depois, no mesmo formato, para a comparação não depender de memória:
