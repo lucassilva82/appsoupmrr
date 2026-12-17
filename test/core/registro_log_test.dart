@@ -143,17 +143,28 @@ void main() {
     expect(log.passos.length, 3, reason: 'nos passos do erro continuam');
   });
 
-  test('o Face ID que funcionou não vira linha; a falha e o cancelamento, sim',
+  test('o Face ID que funcionou CONTINUA virando linha: o painel conta ele',
       () async {
+    // Chegou a ser cortado em 16/12/2026 por ser 18,5% dos registros, e era
+    // o corte errado: o indicador "Com biometria" do painel conta militares
+    // distintos com este evento em 30 dias (Indicadores.php). Guardando só a
+    // falha, ele passaria a contar quem tem problema com o Face ID, e cairia
+    // sem dar erro nenhum.
     final log = novo();
     await log.evento('sessao.biometria', dados: {'metodo': 'face_id'});
-    expect(armazem.fila, isEmpty, reason: 'eram 18,5% dos registros');
+    expect(armazem.fila.length, 1);
+    expect(armazem.fila.single['evento'], 'sessao.biometria');
+    expect(armazem.fila.single['resultado'], 'ok');
+  });
 
-    await log.evento('sessao.biometria',
-        resultado: 'falhou', codigo: 'LG-BIO-X-PLATFORMEXCEPTION');
-    await log.evento('sessao.biometria', resultado: 'cancelado');
-    expect(armazem.fila.length, 2);
-    expect(armazem.fila.first['codigo'], 'LG-BIO-X-PLATFORMEXCEPTION');
+  test('o painel ainda pode cortar um evento assim, sem versão nova do app',
+      () async {
+    final log = novo(config: const ConfigLog(soSeFalhar: {'sessao.biometria'}));
+    await log.evento('sessao.biometria');
+    expect(armazem.fila, isEmpty);
+
+    await log.evento('sessao.biometria', resultado: 'falhou', codigo: 'LG-BIO');
+    expect(armazem.fila.single['codigo'], 'LG-BIO');
   });
 
   test('desligado no painel, nem evento nem erro são gravados', () async {
@@ -207,6 +218,9 @@ void main() {
           reason: 'o padrão do app é 180 s desde 16/12/2026 (era 30)');
       expect(c.soPassos, RegistroLog.soPassosPadrao);
       expect(c.soSeFalhar, RegistroLog.soSeFalharPadrao);
+      expect(c.soSeFalhar, isEmpty,
+          reason: 'nada é cortado por padrão: evento de volume alto pode ter '
+              'dono no painel');
     }
   });
 

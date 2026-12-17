@@ -24,8 +24,8 @@ import '../erros/falha_app.dart';
 // abria conexão para entregar quase nada. Agora o relógio é de 180 s, e os
 // eventos de muito volume e pouco proveito deixaram de virar linha: só o
 // `app.abrir` responde por 23,2% dos registros, o `tela.abrir` por 19,1% e o
-// `sessao.biometria` por 18,5% — e deste último o que interessa é a falha,
-// não o Face ID que funcionou.
+// `sessao.biometria` por 18,5%. Deste último nada foi cortado: ele é a fonte
+// do indicador "Com biometria" do painel (ver [RegistroLog.soSeFalharPadrao]).
 //
 // Lote, intervalo, liga/desliga e as duas listas vêm do painel
 // (`soupm_config`, chave `log`), não do código: era a regra "nada de
@@ -135,10 +135,19 @@ class RegistroLog {
 
   /// Eventos que só viram linha quando deram errado.
   ///
-  /// `sessao.biometria` eram 18,5% dos registros, quase todos "o Face ID
-  /// funcionou", que não ajuda ninguém a consertar nada. A falha e o
-  /// cancelamento continuam indo inteiros, com código.
-  static const soSeFalharPadrao = {'sessao.biometria'};
+  /// **Vazio de propósito, e a lista do painel manda aqui.** `sessao.biometria`
+  /// chegou a entrar nesta lista em 16/12/2026, porque eram 18,5% dos
+  /// registros e quase todos diziam só "o Face ID funcionou". Era o corte
+  /// errado: o painel conta **esse evento** no funil de adoção
+  /// (`Indicadores.php`, "Com biometria": militares distintos com o evento em
+  /// 30 dias). Guardando só a falha, o indicador passaria a contar quem tem
+  /// problema com o Face ID em vez de quem o usa — e cairia sem dar erro
+  /// nenhum, que é o §37 e o §52 outra vez, dentro da própria tela que existe
+  /// para medir.
+  ///
+  /// Antes de pôr um evento aqui: procure quem o lê no painel. Volume alto
+  /// não quer dizer sem dono.
+  static const soSeFalharPadrao = <String>{};
 
   static const maxPassos = 20;
   final _passos = <Map<String, Object?>>[];

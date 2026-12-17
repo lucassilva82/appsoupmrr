@@ -94,7 +94,7 @@ multiplicam os avisos, e cada aviso multiplica por 29.
 |---|---|---|
 | 2.1 | **Um cliente HTTP só**, compartilhado. Eram 18 `ApiClient` + 43 chamadas soltas, cada um com pool próprio | O `main` roda o app dentro de `http.runWithClient`, então todo `http.Client()` — o do `ApiClient` e o que as funções de topo do pacote criam por baixo — vem do `ClienteHttpApp` e aponta para o mesmo `HttpClient`. As 43 chamadas soltas não precisaram ser reescritas |
 | 2.2 | **Espalhar a busca, não o aviso** | O push silencioso de configuração espera de 0 a 60 s antes de reler o `app_config`. O aviso continua instantâneo |
-| 2.3 | `log.php`: menos chamadas | Relógio de 30 s → 180 s; `tela.abrir` e `comunicado.popup_fechar` só viram passo do erro; do `sessao.biometria` só a falha vira linha; a abertura só manda com mais de um registro na fila |
+| 2.3 | `log.php`: menos chamadas | Relógio de 30 s → 180 s; `tela.abrir` e `comunicado.popup_fechar` só viram passo do erro; a abertura só manda com mais de um registro na fila |
 | 2.4 | Ler do painel `lote`, `intervalo_s`, `ativo` e as listas de eventos | `ConfigLog`, mais `rede.conexoes`, `rede.ocioso_s` e `rede.espalhar_s`. É a última versão necessária para mexer no log |
 | 2.5 | Fechar o socket no timeout | O pedido abandonado é encadeado a um descarte que tira o socket do pool e o destrói, em vez de deixá-lo aberto até o `Timeout` de 300 s do servidor |
 
@@ -171,6 +171,16 @@ servidor, e quase todos têm dono:
 | `pendencias.php` | "Suas pendências" |
 | `status_email.php` | pendência de e-mail não confirmado |
 | `log.php` | o log (era 2,65 na média de dezembro) |
+
+**Um corte foi desfeito, e vale registrar por quê.** `sessao.biometria` era
+18,5% dos registros e entrou na lista dos que só viram linha quando falham.
+Era o corte errado: o painel conta **esse evento** no funil de adoção ("Com
+biometria", em `Indicadores.php`), então guardar só a falha faria o indicador
+passar a contar quem tem **problema** com o Face ID em vez de quem o usa — e
+cair sem dar erro nenhum. Antes de cortar um evento do log, procure quem o lê
+no painel: volume alto não quer dizer sem dono. Conferidos um a um,
+`tela.abrir` e `comunicado.popup_fechar` não alimentam indicador nenhum, e
+esses continuam cortados.
 
 Tirando a duplicata do contracheque, **são sete cards da Início, cada um com
 a sua busca**. Chegar a 8 exige juntá-las num endpoint de resumo da Início —

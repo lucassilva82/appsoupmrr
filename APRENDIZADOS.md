@@ -3223,3 +3223,28 @@ confirmava quase virou um resultado publicado.
 "conexões do processo X para Y". É "arquivos de X **ou** conexões com Y". A
 interseção pede `-a`. A mesma armadilha está em `lsof -u`, `-c` e `-i`
 combinados.
+
+### O fecho, no dia seguinte: cortei um dado sem procurar quem o lê
+
+A mesma Fase 2 tirou do log três eventos de muito volume. Dois estavam
+certos. O terceiro, `sessao.biometria` (18,5% dos registros), eu cortei
+olhando só o volume e o conteúdo — "é quase todo 'o Face ID funcionou', não
+ajuda a consertar nada". Verdade, e irrelevante: o painel conta **esse
+evento** no funil de adoção, em "Com biometria". Guardando só a falha, aquele
+indicador passaria a contar quem tem **problema** com o Face ID em vez de quem
+o usa, e cairia de milhares para quase nada **sem dar erro em lugar nenhum**.
+
+É o §52, item 2, ao contrário: lá a regra é *"antes de afirmar um efeito a
+partir de um campo, ache quem lê o campo"*. Aqui eu ia **apagar** o campo sem
+achar quem o lê. A pergunta é a mesma, e custa dois minutos de `grep` no
+repositório do painel — que foi exatamente o que a desfez.
+
+**A regra:** volume alto não quer dizer sem dono. Antes de tirar um evento do
+log, procure quem o consome; o painel inteiro existe para ser consumidor. E o
+estrago desse tipo de corte é sempre o mesmo deste arquivo: o número fica
+menor e plausível, dentro da própria tela que existe para medir.
+
+**E o que me fez olhar não foi revisão: foi o usuário perguntar se aquilo era
+profissional.** Eu tinha acabado de relatar o trabalho como pronto, com teste
+e commit. A pergunta não apontava defeito nenhum — foi conferir por causa dela
+que o defeito apareceu.
