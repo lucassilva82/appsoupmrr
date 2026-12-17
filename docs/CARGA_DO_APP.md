@@ -10,7 +10,7 @@
 ## Por que existe
 
 Em 26/11 o aviso do contracheque derrubou o HTTPS por 40 minutos
-(APRENDIZADOS §58). A investigação de 16/12 (§59) mostrou que **o volume não
+(APRENDIZADOS §58). A investigação de 16/12 (§60) mostrou que **o volume não
 era o problema**, e que a correção que eu ia pedir ao servidor era a errada.
 
 Os números que mandam neste plano, todos medidos em 16/12:
@@ -158,12 +158,26 @@ ela passa a alimentar o banner que o militar vê com o app aberto (no iOS o
 banner do sistema não aparece em primeiro plano), e atrasar o que ele está
 olhando é o oposto do que isto quer. Decidir junto com o corte da fonte.
 
-### Fase 3 — Painel
+### Fase 3 — Painel · **feita em 16/12/2026**
 
-| # | O quê |
-|---|---|
-| 3.1 | Alerta de atendimentos presos (hoje só se descobre quando o site cai) |
-| 3.2 | O contador "abriram" do envio, que o lote deixou possível e ninguém aproveitou |
+| # | O quê | Situação |
+|---|---|---|
+| 3.1 | A sonda da API mede os atendimentos presos (`whm-server-status`, a cada minuto) e grava ocupados, presos, teto e SS em `soupm_saude.medidas` | pronta |
+| 3.2 | O mapa de conexões mostra ocupados, presos e teto; a regra de alerta "Atendimentos presos no Apache" avisa no sino, com limite e janela **editáveis na tela** | pronta |
+| 3.3 | O contador "abriram" do envio, contado do evento `push.abrir` — o envio por tópico não deixa linha por aparelho, e a coluna `abertos` nunca foi escrita por ninguém | pronta |
+
+**Onde o código está:** `api-soupmrr/sigrh/cron/sonda.php` (tipo de sonda `apache`) e, no painel,
+`app/Helpers/Alertas.php` (métrica `presos`), `app/Helpers/PushAbertos.php` e as telas Painel, Alertas, Bancos e
+conexões e Notificações.
+
+**O que falta, e é do usuário:** publicar a sonda, rodar os dois SQL na ordem (`api-soupmrr/sql/2026-12-16_soupm_saude_apache.sql`
+e depois `painelsoupmrr/database/producao/2026-12-16_apache_e_alerta_presos.sql`), rodar o segundo de novo uns minutos
+depois — o `SELECT` do fim é a prova positiva de que o cron rodou — e calibrar o limite com o que a sonda juntar. O
+roteiro está no `painelsoupmrr/docs/PENDENCIAS_USUARIO.md`, seção de 16/12/2026.
+
+**O limite começa em 40 presos (média de 10 minutos), e o porquê:** 15 é a linha de base medida com o servidor parado,
+149 foi o incidente, 150 é o teto. 40 é 2,7× a base e ainda deixa 110 atendimentos livres. Não é palpite nem é
+definitivo: a tela Alertas mostra, ao lado do campo, o maior e a média que a sonda já mediu em 24 h, 7 e 30 dias.
 
 ## O que fica com o responsável pelo servidor
 
@@ -178,6 +192,18 @@ presos com o servidor parado**, 7 deles de um endereço dos EUA que fez
 Sem isso, as fases acima dão folga, mas uma conexão morta continua custando
 5 minutos de um atendimento.
 
+**Decisão do usuário, 17/12/2026: não pedir nada ao servidor por enquanto.**
+*"Deixa assim mesmo. Caso dê problema novamente a gente mexe no servidor."*
+A mensagem ao responsável está escrita e medida; fica guardada, e só sai se
+acontecer de novo. **Isto não é pendência esquecida — é escolha, com autor e
+data.** Quem reabrir o assunto por achar que ficou solto está desfazendo uma
+decisão, não corrigindo um descuido.
+
+O que a decisão aceita, dito claro: o próximo aviso do contracheque sai por
+volta de **26/12**, e a Fase 2 não estará publicada até lá. O servidor chega
+nesse dia com a compressão (Fase 1) e com o alerta do painel (Fase 3, se a
+sonda estiver publicada), mas com o `Timeout` ainda em 300 s.
+
 ## O que a Fase 2 mudou, medido
 
 Mesmo aparelho, mesma conta real em produção, mesma abertura, **três amostras
@@ -189,7 +215,7 @@ de cada**, com o binário de antes (`21a5c55`) e o de depois (`622c808`):
 | Pedidos na mesma abertura | ~17 | 16 (14 nossos + 2 do Operar) |
 
 **Metade das conexões**, que é o que ocupa atendimento do Apache — e era um
-pedido por conexão antes, porque nada era reusado. É esta a linha que o §59
+pedido por conexão antes, porque nada era reusado. É esta a linha que o §60
 mandava atacar.
 
 ### O alvo de "menos de 8 pedidos por abertura" não foi alcançado, e não é
@@ -267,7 +293,7 @@ inteiro.
 
 **Dois defeitos que esta fase expôs, os dois registrados no APRENDIZADOS:**
 
-- **A corrida do keep-alive** (§60). Reusar conexão trouxe
+- **A corrida do keep-alive** (§61). Reusar conexão trouxe
   `Connection closed before full header was received` — o servidor fecha a
   ociosa no instante em que o cliente a reusa. Corrigido no cliente
   compartilhado, que repete uma vez: GET e HEAD sempre, POST só com a marca de

@@ -2938,6 +2938,18 @@ de "acho que corrigi".
 
 ---
 
+**O avesso, um mês depois (09/12/2026): a tela mais usada não registrava.**
+Um militar sem lotação ativa no SIGRH via `LG-FUNC` ao entrar, e o
+`soupm_erro` não tinha uma linha de `LG-FUNC` na história. A tela de login com
+senha mostrava o cartão de erro e só fazia `debugPrint`; nenhum código LG- de
+senha jamais chegou ao banco, e o evento `sessao.entrar` do catálogo nunca foi
+enviado. A biometria registrava (303 `LG-BIO-*`), e foi o contraste entre as
+duas que mostrou o buraco. **Regra:** "zero erros" de uma tela que tem cartão
+de erro é suspeita, não boa notícia — conferir que o código chega ao banco
+provocando o erro uma vez, antes de confiar na contagem.
+
+---
+
 ## 57. O prazo não era nosso, e por isso ninguém olhou (18/11/2026)
 
 **O que aconteceu.** O usuário pediu para incluir uma matrícula na lista que
@@ -3045,7 +3057,7 @@ linha que eu havia escrito sem medir. O comparador pulava esse passo por
 construção, e o teste HTTP não podia chegar nele sem uma senha real. Os dois
 passaram, e os dois eram verdes sobre outra coisa.
 
-É o §59 ("teste que não pode falhar não é teste") no caminho do deploy: antes
+É o §60 ("teste que não pode falhar não é teste") no caminho do deploy: antes
 de aceitar um verde, perguntar **que linha do código ele executou**. E a
 correção se mede antes de subir — a consulta nova foi rodada no banco com a
 matrícula real, com e sem zeros à esquerda, e com uma inexistente, o que custou
@@ -3109,7 +3121,42 @@ mude; o ajuste foi desfeito e as cópias de antes estão no servidor):
 
 ---
 
-## 59. Medi o limite com precisão; o gargalo não era o limite (16/12/2026)
+## 59. A planilha era a referência; quem sabe a regra é outra pessoa (09/12/2026)
+
+**O que aconteceu.** A calculadora de inatividade (app desde setembro, API
+desde 03/12) media o faltante do pedágio de 17% **na data da simulação**. O
+comentário no código justificava com a planilha do IPER, célula E10 ("Data
+Base"). O responsável pelos cálculos do IPER abriu a página de conferência e
+corrigiu em três mensagens: o faltante é o de **31/12/2021**, fixo; conta só o
+efetivo serviço na PMRR/CBMRR; e só os afastamentos até essa data descontam.
+
+O sinal estava na própria conta: medido no dia da simulação, o pedágio
+**diminuía a cada dia que passava** — quem esperasse quase não pagaria. Uma
+regra legal cujo resultado depende de quando se olha deveria ter levantado a
+pergunta antes de qualquer conferência.
+
+**Por que demorou.** A planilha foi lida como regra, e ela é uma ferramenta:
+o campo "Data Base" aceita qualquer data, e o uso certo dele não estava
+escrito em lugar nenhum. É o §50 em outra camada — a planilha dizia o que ela
+calcula, não o que a lei manda.
+
+**O que funcionou, e é o motivo de a migração existir.** A correção foi feita,
+testada e publicada **no mesmo dia, só na API**, sem versão do app nas lojas.
+E a página de conferência, que mostra cada passo com o fundamento, foi o que
+permitiu ao especialista apontar o erro olhando um print.
+
+**Regras.**
+- Regra legal transcrita de uma planilha se confere com **quem aplica a
+  regra**, não só com a planilha. Planilha diz a conta; não diz qual data pôr.
+- Desconfiar de prazo legal que muda com a data da consulta. "Quanto faltava
+  em X" é um número fixo.
+- Toda conta de regra legal mostra o passo e o fundamento num lugar que o
+  especialista consiga ler sem abrir código.
+
+
+---
+
+## 60. Medi o limite com precisão; o gargalo não era o limite (16/12/2026)
 
 **O que eu ia fazer.** Quinze dias depois do §58, o usuário perguntou o que
 tinha acontecido. Medi: o Apache continuava com `MaxRequestWorkers 150`,
@@ -3208,7 +3255,7 @@ aceitar um verde, perguntar o que ele teria feito se estivesse vermelho.
 
 ---
 
-## 60. Três instrumentos errados seguidos, e só o terceiro se denunciou
+## 61. Três instrumentos errados seguidos, e só o terceiro se denunciou
 
 **O dia (16 e 17/12/2026).** A Fase 2 do `docs/CARGA_DO_APP.md` é toda sobre
 um número: quantos pedidos e quantas conexões o app custa por abertura. Para
