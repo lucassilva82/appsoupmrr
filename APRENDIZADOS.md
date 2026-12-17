@@ -3026,6 +3026,31 @@ ida ao banco: `vw_buscar_policial.posto_graduacao` (é `post_grad_sigla`),
 (é `poli_mili_nome`). Medir as colunas primeiro —
 `information_schema.columns` — é uma consulta e resolve as três.
 
+**A quarta, na mesma view, um mês depois (17/12/2026), e o teste que não podia
+pegá-la.** O `contracheque_meses.php` lê o CPF do militar pela matrícula
+autenticada, e eu escrevi `WHERE matricula::text = :m`. A coluna é
+`poli_mili_matricula`. **Todo** pedido respondia `CC-ERRO-SERVIDOR`, e o
+contracheque sumia da tela inicial.
+
+O que torna este caso digno de registro não é errar o nome de novo — é **por
+que nada pegou**. Eu tinha feito as duas conferências que o §18 manda:
+
+| Conferência | O que ela alcançava |
+|---|---|
+| comparador contra os dois endpoints atuais, 746 militares, 2.953 pares | as consultas da folha, chamadas **direto por CPF** |
+| teste HTTP depois do deploy | parou em `SESSAO_INVALIDA`, **antes** da consulta |
+
+Nenhuma das duas passava pela resolução do CPF pela matrícula, que é a única
+linha que eu havia escrito sem medir. O comparador pulava esse passo por
+construção, e o teste HTTP não podia chegar nele sem uma senha real. Os dois
+passaram, e os dois eram verdes sobre outra coisa.
+
+É o §59 ("teste que não pode falhar não é teste") no caminho do deploy: antes
+de aceitar um verde, perguntar **que linha do código ele executou**. E a
+correção se mede antes de subir — a consulta nova foi rodada no banco com a
+matrícula real, com e sem zeros à esquerda, e com uma inexistente, o que custou
+uma ida e provou o caminho inteiro.
+
 ---
 
 ## 58. O aviso do contracheque derrubou o HTTPS (26/11/2026)
@@ -3248,3 +3273,38 @@ menor e plausível, dentro da própria tela que existe para medir.
 profissional.** Eu tinha acabado de relatar o trabalho como pronto, com teste
 e commit. A pergunta não apontava defeito nenhum — foi conferir por causa dela
 que o defeito apareceu.
+
+### O que a economia de conexões trouxe junto (17/12/2026)
+
+Reusar conexão tem um preço que uma conexão por pedido não tinha: a **corrida
+do keep-alive**. O servidor fecha a conexão ociosa no instante em que o cliente
+a reusa, e o pedido morre sem receber um byte de resposta:
+
+```
+ClientException: Connection closed before full header was received
+```
+
+Apareceu no dia seguinte à Fase 2, no simulador, com a conta real. Três coisas
+que vale guardar:
+
+- **Dimensionar o `idleTimeout` abaixo do servidor não basta.** O nosso é 4 s
+  contra os 5 s do `KeepAliveTimeout` do Apache, e mesmo assim acontece — a
+  janela que sobra é o instante entre o cliente decidir escrever e o outro lado
+  fechar. Conferido em teste: com um servidor que fecha em 300 ms, o
+  `HttpClient` do Dart **reabre sozinho**; o que ele não cobre é a corrida
+  apertada.
+- **A correção é repetir uma vez**, que é o que todo cliente HTTP maduro faz:
+  a resposta não começou, então o servidor não chegou a processar o pedido.
+  GET e HEAD sempre; os demais só com a marca de quem os montou, porque emitir
+  uma certidão ou pedir o token do aparelho duas vezes é pior que falhar uma
+  (o token revoga os outros aparelhos do militar, §55).
+- **A repetição tem de morar na camada por onde o app inteiro passa.** Eu a
+  escrevi primeiro no `ApiClient` — e ela não alcançava o caso que falhou, que
+  era uma das 43 chamadas `http.get` soltas. Foi para o cliente compartilhado,
+  que é o único ponto comum do código novo e do legado.
+
+**A medição que sustenta isto**, no mesmo aparelho, pela tabela de erros do
+app: 36 aberturas, **1 erro** — e nenhum deles foi "connection closed". Ou
+seja, a corrida é rara. O conserto entrou assim mesmo porque custa quinze
+linhas e um teste determinístico, e porque "raro" num app de 2.300 aparelhos é
+alguém todo dia.

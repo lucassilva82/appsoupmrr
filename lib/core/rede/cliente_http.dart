@@ -102,6 +102,11 @@ class ClienteHttpApp {
     }
   }
 
+  /// Cabeçalho com que o `ApiClient` marca o POST que pode ser repetido sem
+  /// risco (um pedido de leitura). Ele não chega a sair do aparelho: é lido e
+  /// tirado antes do envio.
+  static const cabecalhoRepetir = 'X-SouPM-Repetir';
+
   /// Quantas conexões o pool permite agora (para teste e para o log).
   static int? get conexoesPorHost => _io?.maxConnectionsPerHost;
   static Duration? get ocioso => _io?.idleTimeout;
@@ -157,17 +162,65 @@ class ClienteHttpApp {
 /// Embrulho que delega tudo ao cliente compartilhado e **ignora o `close`**.
 ///
 /// É o que permite que as chamadas de topo do pacote (`http.get`, que fecha o
-/// cliente que criou) convivam com um pool compartilhado.
+/// cliente que criou) convivam com um pool compartilhado. Também é aqui que
+/// mora a repetição da conexão morta — e tem de ser aqui, porque metade do
+/// app ainda chama `http.get`/`http.post` direto, sem passar pelo `ApiClient`
+/// (25 arquivos, 43 chamadas), e foi exatamente numa dessas que a falha
+/// apareceu em produção.
 class _ClienteDaZona extends http.BaseClient {
   _ClienteDaZona(this._dono);
 
   final http.Client _dono;
 
+  static const cabecalhoRepetir = ClienteHttpApp.cabecalhoRepetir;
+
+  /// A conexão reusada que o servidor já tinha fechado quebra o pedido sem
+  /// devolver um byte de resposta. É a corrida do keep-alive, e ela só existe
+  /// porque agora a conexão é reusada: com uma conexão por pedido não havia o
+  /// que reusar. Em produção apareceu assim, com o contracheque em branco:
+  ///
+  ///   ClientException: Connection closed before full header was received
+  ///
+  /// O `HttpClient` do Dart reabre sozinho quando percebe a conexão fechada
+  /// antes de escrever (conferido em teste, com um servidor que fecha em
+  /// 300 ms); o que sobra é a janela em que ele escreve no mesmo instante em
+  /// que o outro lado fecha. Todo cliente HTTP maduro repete uma vez nesse
+  /// caso — a resposta não começou, então o servidor não chegou a processar.
+  static bool _conexaoMorreuAntesDaResposta(Object e) =>
+      e is http.ClientException &&
+      (e.message.contains('Connection closed before full header') ||
+          e.message.contains('Connection reset by peer') ||
+          e.message.contains('Connection closed while receiving data'));
+
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest pedido) {
+  Future<http.StreamedResponse> send(http.BaseRequest pedido) async {
     ClienteHttpApp._contar(pedido.url);
-    return _dono.send(pedido);
+
+    final marcado = pedido.headers.remove(cabecalhoRepetir) != null;
+    // GET e HEAD não mudam nada no servidor, então repetir é sempre seguro.
+    // Os demais só repetem com a marca de quem os montou: emitir uma certidão
+    // ou mandar um feedback duas vezes é pior que falhar uma.
+    final metodo = pedido.method.toUpperCase();
+    final podeRepetir = (metodo == 'GET' || metodo == 'HEAD' || marcado) &&
+        pedido is http.Request;
+
+    try {
+      return await _dono.send(pedido);
+    } on http.ClientException catch (e) {
+      if (!podeRepetir || !_conexaoMorreuAntesDaResposta(e)) rethrow;
+    }
+    // Segunda e última. O pedido é copiado porque um `http.Request` já
+    // enviado não pode ser reenviado.
+    ClienteHttpApp._contar(pedido.url);
+    return _dono.send(_copia(pedido));
   }
+
+  static http.Request _copia(http.Request r) => http.Request(r.method, r.url)
+    ..headers.addAll(r.headers)
+    ..bodyBytes = r.bodyBytes
+    ..followRedirects = r.followRedirects
+    ..maxRedirects = r.maxRedirects
+    ..persistentConnection = r.persistentConnection;
 
   @override
   void close() {

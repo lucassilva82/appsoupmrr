@@ -401,6 +401,17 @@ Object? _responder(Uri url, http.Request req) {
       };
     case 'buscasituacaofuncional.php':
       return [];
+    case 'contracheque_meses.php':
+      // A lista de uma fonte só (docs/CARGA_DO_APP.md 1.1). Os dois
+      // endereços antigos continuam aqui porque versões publicadas do app
+      // ainda falam com eles.
+      return {
+        'code': 1,
+        'data': [
+          for (final m in _mesesContracheque(req.bodyFields['ano']))
+            {...m, 'tipo': 'B', 'ano': req.bodyFields['ano'] ?? '', 'cod_provento': '0'},
+        ],
+      };
     case 'listamesescontracheque_new.php':
       return _mesesContracheque(url.queryParameters['ano']);
     case 'listamesescontracheque.php':

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart' show IOStreamedResponse;
 
 import '../ambiente_app.dart';
+import 'cliente_http.dart' show ClienteHttpApp;
 import '../erros/falha_app.dart';
 
 /// Cliente HTTP único do app (docs/SOUPM_2_2.md §9.1).
@@ -49,16 +50,19 @@ class ApiClient {
 
   /// POST de formulário que espera JSON. Dado do militar vai sempre no corpo,
   /// nunca na URL (§12.1).
+  /// [repetir] false para o pedido que grava algo que dói duas vezes (emitir
+  /// certidão, enviar feedback): aí vale mais falhar do que arriscar duplicar.
   Future<dynamic> postJson(
     Uri url, {
     required String prefixo,
     Map<String, String>? campos,
+    bool repetir = true,
   }) =>
       _enviar(prefixo, () async {
         final pedido = http.Request('POST', url)..headers.addAll(_cabecalhos);
         if (campos != null) pedido.bodyFields = campos;
         return pedido;
-      });
+      }, repetir: repetir);
 
   /// POST com corpo JSON (lotes do log, por exemplo).
   Future<dynamic> postCorpoJson(
@@ -97,6 +101,7 @@ class ApiClient {
     required Map<String, String> campos,
     List<({String caminho, String nome})> arquivos = const [],
     Duration tempo = const Duration(seconds: 120),
+    bool repetir = false,
   }) async =>
       _enviar(prefixo, () async {
         final pedido = http.MultipartRequest('POST', url)
@@ -108,7 +113,7 @@ class ApiClient {
               filename: a.nome));
         }
         return pedido;
-      }, tempo: tempo);
+      }, tempo: tempo, repetir: repetir);
 
   /// Pedido a uma API que responde erro com corpo JSON e status HTTP próprio
   /// (401, 422, 503…), como a API móvel do SISCHAMADOS: o status vem junto e
@@ -158,15 +163,26 @@ class ApiClient {
 
   Future<dynamic> _enviar(
           String prefixo, Future<http.BaseRequest> Function() montar,
-          {Duration? tempo}) async =>
-      _decodificar(prefixo, await _pedir(prefixo, montar, tempo: tempo));
+          {Duration? tempo, bool repetir = true}) async =>
+      _decodificar(prefixo,
+          await _pedir(prefixo, montar, tempo: tempo, repetir: repetir));
 
   Future<http.Response> _pedir(
       String prefixo, Future<http.BaseRequest> Function() montar,
-      {bool aceita304 = false, bool aceitaErroHttp = false, Duration? tempo}) async {
+      {bool aceita304 = false,
+      bool aceitaErroHttp = false,
+      Duration? tempo,
+      bool repetir = true}) async {
     final http.Response resposta;
     try {
-      resposta = await _enviarComPrazo(await montar(), tempo ?? tempoLimite);
+      final pedido = await montar();
+      // A repetição da conexão morta mora no cliente compartilhado, que é
+      // por onde passa o app inteiro — inclusive as chamadas que não usam
+      // esta classe. Aqui só se diz se este pedido pode ser repetido.
+      if (repetir) {
+        pedido.headers[ClienteHttpApp.cabecalhoRepetir] = '1';
+      }
+      resposta = await _enviarComPrazo(pedido, tempo ?? tempoLimite);
     } on TimeoutException catch (e) {
       throw FalhaApp.lento(prefixo, detalhe: '$e');
     } on HandshakeException catch (e) {

@@ -87,7 +87,10 @@ class OperarApi {
   static const chaveTokenNoOperar = 'e26.token';
 
   Future<TokenOperar> pedirToken() async {
-    final j = await api.postJson(url, prefixo: prefixo, campos: {
+    // Sem repetição automática: pedir o token liga este aparelho e desliga os
+    // outros da mesma matrícula no Operar (APRENDIZADOS §55 — um militar é um
+    // aparelho só). Falhar uma vez custa menos que repetir sem precisar.
+    final j = await api.postJson(url, prefixo: prefixo, repetir: false, campos: {
       'matricula': matricula,
       'senha': senhaMd5,
       'plataforma': AmbienteApp.plataforma,

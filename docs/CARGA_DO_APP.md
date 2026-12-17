@@ -83,7 +83,7 @@ multiplicam os avisos, e cada aviso multiplica por 29.
 
 | # | O quê | Compra |
 |---|---|---|
-| 1.1 | Unificar `listamesescontracheque.php` e `listamesescontracheque_new.php`, que o app chama **os dois** (13.416 e 13.433 em dezembro) | −1 chamada por abertura; **precisa de versão nova do app também**, ver abaixo |
+| 1.1 | **Feita (17/12).** `contracheque_meses.php` no lugar de `listamesescontracheque.php` + `_new.php`, que o app chamava **os dois** (13.416 e 13.433 em dezembro) | −1 pedido por abertura, medido: 16 → 15. Exigiu versão nova do app também, ver abaixo |
 | 1.2 | Cache de verdade no `app_config.php`: hoje 8.754 respostas com corpo inteiro contra 5.090 com 304 | −63% do corpo trafegado |
 
 **O que a 1.1 exige, medido em 17/12/2026 — e o atalho que NÃO funciona.**
@@ -245,6 +245,37 @@ curl -s 'http://127.0.0.1/whm-server-status' | tr -d '\n' \
 
 Alvo: **menos de 8 requisições por abertura** e nenhum pico de atendimentos
 presos durante um envio para toda a tropa.
+
+### O que a Fase 1.1 entregou, medido (17/12/2026)
+
+Mesmo aparelho, mesma conta real em produção, contador do app:
+
+| | Pedidos numa abertura | Conexões |
+|---|---|---|
+| Fase 2 (16/12) | 16 | 8 |
+| Fase 1.1 (17/12) | **15** | 8 |
+
+O endpoint novo aparece uma vez; os dois antigos sumiram. A conexão não muda
+porque elas já eram reusadas — a unificação corta pedido, não conexão.
+
+**O que o endpoint resolveu, e que o app não podia resolver:** a regra de qual
+fonte responde por qual ano. Em 2026 a fonte antiga devolve zero, sempre; em
+2025 as duas **se completam** (a antiga tem janeiro a julho, a nova de agosto
+em diante). Conferido na tela, com a conta real: 2026 lista só tipo B, 2025
+lista os dois, e um contracheque de janeiro de 2025 (fonte antiga) abre
+inteiro.
+
+**Dois defeitos que esta fase expôs, os dois registrados no APRENDIZADOS:**
+
+- **A corrida do keep-alive** (§60). Reusar conexão trouxe
+  `Connection closed before full header was received` — o servidor fecha a
+  ociosa no instante em que o cliente a reusa. Corrigido no cliente
+  compartilhado, que repete uma vez: GET e HEAD sempre, POST só com a marca de
+  quem o montou.
+- **O nome da coluna adivinhado** (§57). O endpoint lia o CPF por
+  `WHERE matricula::text = :m`, e a coluna é `poli_mili_matricula`. Todo pedido
+  respondia `CC-ERRO-SERVIDOR`, e o teste HTTP do deploy não pegou porque ele
+  parava em `SESSAO_INVALIDA`, antes da consulta.
 
 **Cuidado com os dois comandos acima: eles contam a mais.** O `grep` por
 `/flutter/` soma a sonda do próprio servidor e os robôs — foi assim que este

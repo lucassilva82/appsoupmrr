@@ -139,4 +139,72 @@ void main() {
     expect(ClienteHttpApp.contagem['x'], 2);
     expect(ClienteHttpApp.contagem['outro.php'], 1);
   });
+  test('conexão fechada sem resposta: tenta de novo uma vez, e só uma',
+      () async {
+    // A corrida do keep-alive: o servidor fecha a conexão ociosa no instante
+    // em que o cliente a reusa, e o pedido morre sem receber um byte de
+    // resposta ("Connection closed before full header was received"). Com
+    // uma conexão por pedido isso não acontecia; reusando, acontece — e o
+    // militar via "Não foi possível carregar o contracheque".
+    var vezes = 0;
+    final s2 = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final u2 = Uri.parse('http://127.0.0.1:${s2.port}/y');
+    unawaited(s2.forEach((req) async {
+      vezes++;
+      if (vezes == 1) {
+        // Derruba sem responder, como o servidor que fechou a conexão.
+        (await req.response.detachSocket(writeHeaders: false)).destroy();
+        return;
+      }
+      req.response
+        ..statusCode = 200
+        ..headers.contentType = ContentType.json
+        ..write('{"code":1}');
+      await req.response.close();
+    }));
+
+    await http.runWithClient(() async {
+      final r = await ApiClient().getJson(u2, prefixo: 'TS');
+      expect(r, {'code': 1}, reason: 'a segunda tentativa tem de valer');
+    }, ClienteHttpApp.novo);
+
+    expect(vezes, 2, reason: 'uma repetição, não mais');
+    await s2.close(force: true);
+  });
+
+  test('se cair as duas vezes, a falha chega explicada', () async {
+    var vezes = 0;
+    final s2 = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final u2 = Uri.parse('http://127.0.0.1:${s2.port}/z');
+    unawaited(s2.forEach((req) async {
+      vezes++;
+      (await req.response.detachSocket(writeHeaders: false)).destroy();
+    }));
+
+    await http.runWithClient(() async {
+      await expectLater(ApiClient().getJson(u2, prefixo: 'TS'), throwsA(isA<Object>()));
+    }, ClienteHttpApp.novo);
+
+    expect(vezes, 2, reason: 'tentou duas vezes e parou');
+    await s2.close(force: true);
+  });
+
+  test('quem grava pode recusar a repetição', () async {
+    var vezes = 0;
+    final s2 = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final u2 = Uri.parse('http://127.0.0.1:${s2.port}/w');
+    unawaited(s2.forEach((req) async {
+      vezes++;
+      (await req.response.detachSocket(writeHeaders: false)).destroy();
+    }));
+
+    await http.runWithClient(() async {
+      await expectLater(
+          ApiClient().postJson(u2, prefixo: 'CT', campos: {'a': '1'}, repetir: false),
+          throwsA(isA<Object>()));
+    }, ClienteHttpApp.novo);
+
+    expect(vezes, 1, reason: 'emitir certidão duas vezes é pior que falhar');
+    await s2.close(force: true);
+  });
 }
